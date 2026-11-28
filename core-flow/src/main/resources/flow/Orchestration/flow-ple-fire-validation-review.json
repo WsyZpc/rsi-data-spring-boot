@@ -1,0 +1,580 @@
+{
+  "id": "@com.horsecoder.common.whuTalent.flowTesting.core/FLOW_PLE_FIRE_VALIDATION_REVIEW",
+  "name": "FLOW_PLE_FIRE_VALIDATION_REVIEW",
+  "type": "flow",
+  "title": "第五题 E119 伴随仿真验证",
+  "description": "对照原始证据，独立计算双判据穿越、验证误差与不确定度，再审校归因和交付。",
+  "params": [
+    {
+      "title": "task_dir",
+      "name": "task_dir",
+      "type": "String",
+      "notnull": true
+    },
+    {
+      "title": "instruction",
+      "name": "instruction",
+      "type": "String",
+      "notnull": true
+    },
+    {
+      "title": "expected_schema",
+      "name": "expected_schema",
+      "type": "String",
+      "notnull": true
+    }
+  ],
+  "results": [
+    {
+      "title": "result",
+      "name": "result",
+      "type": "String",
+      "notnull": true
+    }
+  ],
+  "nodes": [
+    {
+      "id": "INIT",
+      "type": "event",
+      "title": "建立本次审查黑板",
+      "reference": "FLOW_CODE_PLE_FIRE_INIT",
+      "params": [
+        {
+          "title": "task_dir",
+          "name": "task_dir",
+          "type": "String",
+          "notnull": true
+        },
+        {
+          "title": "instruction",
+          "name": "instruction",
+          "type": "String",
+          "notnull": true
+        },
+        {
+          "title": "expected_schema",
+          "name": "expected_schema",
+          "type": "String",
+          "notnull": true
+        }
+      ],
+      "results": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ]
+    },
+    {
+      "id": "RECON",
+      "type": "flow",
+      "title": "工作区侦察",
+      "reference": "@com.horsecoder.common.whuTalent.flowTesting.core/FLOW_WORKSPACE_RECON",
+      "params": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ],
+      "results": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ]
+    },
+    {
+      "id": "CHECKLIST",
+      "type": "flow",
+      "title": "必查项提取",
+      "reference": "@com.horsecoder.common.whuTalent.flowTesting.core/FLOW_REQUIREMENT_EXTRACTION",
+      "params": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ],
+      "results": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ]
+    },
+    {
+      "id": "CHECK_STATE",
+      "type": "event",
+      "title": "处理必查项状态",
+      "reference": "FLOW_CODE_PLE_CHECKLIST_STATUS",
+      "params": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ],
+      "results": [
+        {
+          "title": "checks_status",
+          "name": "checks_status",
+          "type": "String",
+          "notnull": true
+        },
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        },
+        {
+          "title": "result",
+          "name": "result",
+          "type": "String",
+          "notnull": true
+        }
+      ]
+    },
+    {
+      "id": "PREPARE",
+      "type": "event",
+      "title": "核对试验与仿真输入",
+      "reference": "FLOW_CODE_PLE_FIRE_PREPARE",
+      "params": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ],
+      "results": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ]
+    },
+    {
+      "id": "TIMESERIES",
+      "type": "flow",
+      "title": "穿越时间与控制时刻取值",
+      "reference": "@com.horsecoder.common.whuTalent.flowTesting.core/FLOW_TIME_SERIES_ALIGNMENT",
+      "params": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ],
+      "results": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ]
+    },
+    {
+      "id": "ACCEPT_INPUT",
+      "type": "event",
+      "title": "组合试验和仿真对照",
+      "reference": "FLOW_CODE_PLE_FIRE_ACCEPTANCE_INPUT",
+      "params": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ],
+      "results": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ]
+    },
+    {
+      "id": "ACCEPT",
+      "type": "flow",
+      "title": "比较误差、限值和不确定度",
+      "reference": "@com.horsecoder.common.whuTalent.flowTesting.core/FLOW_NUMERIC_ACCEPTANCE",
+      "params": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ],
+      "results": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ]
+    },
+    {
+      "id": "SOLVE",
+      "type": "flow",
+      "title": "写验证、归因和处置草稿",
+      "reference": "@com.horsecoder.common.whuTalent.flowTesting.core/FLOW_ENGINEERING_SOLVER",
+      "params": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ],
+      "results": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ]
+    },
+    {
+      "id": "ENTITY",
+      "type": "flow",
+      "title": "对照原始行审计实体与出处",
+      "reference": "@com.horsecoder.common.whuTalent.flowTesting.core/FLOW_ENTITY_PROVENANCE_AUDIT",
+      "params": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ],
+      "results": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ]
+    },
+    {
+      "id": "AUDIT",
+      "type": "flow",
+      "title": "独立审校归因并定位缺口",
+      "reference": "@com.horsecoder.common.whuTalent.flowTesting.core/FLOW_COVERAGE_ATTRIBUTION_AUDIT",
+      "params": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ],
+      "results": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ]
+    },
+    {
+      "id": "CONTENT",
+      "type": "event",
+      "title": "交付前内容核对",
+      "reference": "FLOW_CODE_PLE_FIRE_CONTENT_CHECK",
+      "params": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ],
+      "results": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ]
+    },
+    {
+      "id": "GATE",
+      "type": "flow",
+      "title": "证据门禁",
+      "reference": "@com.horsecoder.common.whuTalent.flowTesting.core/FLOW_EPISTEMIC_HOLD_GATE",
+      "params": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ],
+      "results": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ]
+    },
+    {
+      "id": "ROUTE",
+      "type": "event",
+      "title": "路由证据结果",
+      "reference": "FLOW_CODE_PLE_READ_ROUTE",
+      "params": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ],
+      "results": [
+        {
+          "title": "route_status",
+          "name": "route_status",
+          "type": "String",
+          "notnull": true
+        },
+        {
+          "title": "result",
+          "name": "result",
+          "type": "String",
+          "notnull": true
+        }
+      ]
+    },
+    {
+      "id": "REPAIR_EVIDENCE",
+      "type": "event",
+      "title": "保存并定位返修证据",
+      "reference": "FLOW_CODE_PLE_FIRE_REPAIR_EVIDENCE",
+      "params": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ],
+      "results": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ]
+    },
+    {
+      "id": "HOLD",
+      "type": "flow",
+      "title": "附上待核说明",
+      "reference": "@com.horsecoder.common.whuTalent.flowTesting.core/FLOW_ENGINEERING_SOLVER",
+      "params": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ],
+      "results": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ]
+    },
+    {
+      "id": "DELIVER",
+      "type": "flow",
+      "title": "导出并回读验证备忘录",
+      "reference": "@com.horsecoder.common.whuTalent.flowTesting.core/FLOW_PLE_REVIEW_DOCX",
+      "params": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ],
+      "results": [
+        {
+          "title": "result",
+          "name": "result",
+          "type": "String",
+          "notnull": true
+        }
+      ]
+    },
+    {
+      "id": "FINISH",
+      "type": "event",
+      "title": "保存最终黑板",
+      "reference": "FLOW_CODE_PLE_FIRE_FINISH",
+      "params": [
+        {
+          "title": "result",
+          "name": "result",
+          "type": "String",
+          "notnull": true
+        }
+      ],
+      "results": [
+        {
+          "title": "result",
+          "name": "result",
+          "type": "String",
+          "notnull": true
+        }
+      ]
+    }
+  ],
+  "routes": [
+    {
+      "source": "start",
+      "target": "INIT",
+      "condition": "true"
+    },
+    {
+      "source": "INIT",
+      "target": "RECON",
+      "condition": "true"
+    },
+    {
+      "source": "RECON",
+      "target": "CHECKLIST",
+      "condition": "true"
+    },
+    {
+      "source": "CHECKLIST",
+      "target": "CHECK_STATE",
+      "condition": "true"
+    },
+    {
+      "source": "CHECK_STATE",
+      "target": "PREPARE",
+      "condition": "checks_status == 'ready'"
+    },
+    {
+      "source": "PREPARE",
+      "target": "TIMESERIES",
+      "condition": "true"
+    },
+    {
+      "source": "TIMESERIES",
+      "target": "ACCEPT_INPUT",
+      "condition": "true"
+    },
+    {
+      "source": "ACCEPT_INPUT",
+      "target": "ACCEPT",
+      "condition": "true"
+    },
+    {
+      "source": "ACCEPT",
+      "target": "SOLVE",
+      "condition": "true"
+    },
+    {
+      "source": "SOLVE",
+      "target": "ENTITY",
+      "condition": "true"
+    },
+    {
+      "source": "ENTITY",
+      "target": "AUDIT",
+      "condition": "true"
+    },
+    {
+      "source": "AUDIT",
+      "target": "CONTENT",
+      "condition": "true"
+    },
+    {
+      "source": "CONTENT",
+      "target": "GATE",
+      "condition": "true"
+    },
+    {
+      "source": "GATE",
+      "target": "ROUTE",
+      "condition": "true"
+    },
+    {
+      "source": "CHECK_STATE",
+      "target": "FINISH",
+      "condition": "checks_status == 'stop'"
+    },
+    {
+      "source": "ROUTE",
+      "target": "REPAIR_EVIDENCE",
+      "condition": "route_status == 'RETRY_CONFLICT'"
+    },
+    {
+      "source": "REPAIR_EVIDENCE",
+      "target": "SOLVE",
+      "condition": "true"
+    },
+    {
+      "source": "ROUTE",
+      "target": "HOLD",
+      "condition": "route_status == 'EVIDENCE_HOLD'"
+    },
+    {
+      "source": "HOLD",
+      "target": "DELIVER",
+      "condition": "true"
+    },
+    {
+      "source": "ROUTE",
+      "target": "DELIVER",
+      "condition": "route_status == 'PASS' || route_status == 'MAX_RETRY_REACHED'"
+    },
+    {
+      "source": "ROUTE",
+      "target": "FINISH",
+      "condition": "route_status == 'TRANSPORT_PAUSED'"
+    },
+    {
+      "source": "DELIVER",
+      "target": "FINISH",
+      "condition": "true"
+    },
+    {
+      "source": "FINISH",
+      "target": "end",
+      "condition": "true"
+    }
+  ]
+}

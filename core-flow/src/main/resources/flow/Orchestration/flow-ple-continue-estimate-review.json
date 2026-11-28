@@ -1,0 +1,361 @@
+{
+  "id": "@com.horsecoder.common.whuTalent.flowTesting.core/FLOW_PLE_CONTINUE_ESTIMATE_REVIEW",
+  "name": "FLOW_PLE_CONTINUE_ESTIMATE_REVIEW",
+  "type": "flow",
+  "title": "工程估算对账与节点恢复",
+  "description": "先独立提取图纸项目，再逐行匹配价目表、复算并处理待核行，最后导出并回读签字备忘录。",
+  "params": [
+    {
+      "title": "blackboard",
+      "name": "blackboard",
+      "type": "String",
+      "notnull": true
+    }
+  ],
+  "results": [
+    {
+      "title": "result",
+      "name": "result",
+      "type": "String",
+      "notnull": true
+    }
+  ],
+  "nodes": [
+    {
+      "id": "ENTRY",
+      "type": "event",
+      "title": "选择起始节点",
+      "reference": "FLOW_CODE_PLE_ESTIMATE_ENTRY",
+      "params": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ],
+      "results": [
+        {
+          "title": "entry",
+          "name": "entry",
+          "type": "String",
+          "notnull": true
+        },
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ]
+    },
+    {
+      "id": "CHECKLIST",
+      "type": "flow",
+      "title": "提取带出处的必查项",
+      "reference": "@com.horsecoder.common.whuTalent.flowTesting.core/FLOW_REQUIREMENT_EXTRACTION",
+      "params": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ],
+      "results": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ]
+    },
+    {
+      "id": "PREPARE",
+      "type": "event",
+      "title": "取估算原表、价目表及复算操作数",
+      "reference": "FLOW_CODE_PLE_ESTIMATE_PREPARE",
+      "params": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ],
+      "results": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ]
+    },
+    {
+      "id": "INVENTORY",
+      "type": "event",
+      "title": "独立盘点图纸应对账项目",
+      "reference": "FLOW_CODE_PLE_ESTIMATE_INVENTORY",
+      "params": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ],
+      "results": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ]
+    },
+    {
+      "id": "MAP",
+      "type": "event",
+      "title": "逐行匹配并核对出处",
+      "reference": "FLOW_CODE_PLE_ESTIMATE_MAPPING",
+      "params": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ],
+      "results": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ]
+    },
+    {
+      "id": "CALC",
+      "type": "flow",
+      "title": "双向对账与复算",
+      "reference": "@com.horsecoder.common.whuTalent.flowTesting.core/FLOW_TABLE_RECONCILIATION",
+      "params": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ],
+      "results": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ]
+    },
+    {
+      "id": "GATE",
+      "type": "flow",
+      "title": "裁决与重试预算",
+      "reference": "@com.horsecoder.common.whuTalent.flowTesting.core/FLOW_EPISTEMIC_HOLD_GATE",
+      "params": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ],
+      "results": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ]
+    },
+    {
+      "id": "ROUTE",
+      "type": "event",
+      "title": "选择局部修订或交付",
+      "reference": "FLOW_CODE_PLE_ESTIMATE_ROUTE",
+      "params": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ],
+      "results": [
+        {
+          "title": "route_status",
+          "name": "route_status",
+          "type": "String",
+          "notnull": true
+        },
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ]
+    },
+    {
+      "id": "EXPORT",
+      "type": "event",
+      "title": "生成正式或暂缓备忘录",
+      "reference": "FLOW_CODE_PLE_ESTIMATE_EXPORT",
+      "params": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ],
+      "results": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ]
+    },
+    {
+      "id": "VERIFY",
+      "type": "event",
+      "title": "回读 Word 和关键金额",
+      "reference": "FLOW_CODE_PLE_ESTIMATE_VERIFY",
+      "params": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ],
+      "results": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ]
+    },
+    {
+      "id": "FINISH",
+      "type": "event",
+      "title": "记录最终状态",
+      "reference": "FLOW_CODE_PLE_ESTIMATE_FINISH",
+      "params": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ],
+      "results": [
+        {
+          "title": "result",
+          "name": "result",
+          "type": "String",
+          "notnull": true
+        }
+      ]
+    }
+  ],
+  "routes": [
+    {
+      "source": "start",
+      "target": "ENTRY",
+      "condition": "true"
+    },
+    {
+      "source": "ENTRY",
+      "target": "CHECKLIST",
+      "condition": "entry == 'CHECKLIST'"
+    },
+    {
+      "source": "ENTRY",
+      "target": "INVENTORY",
+      "condition": "entry == 'INVENTORY'"
+    },
+    {
+      "source": "ENTRY",
+      "target": "MAP",
+      "condition": "entry == 'MAP'"
+    },
+    {
+      "source": "CHECKLIST",
+      "target": "PREPARE",
+      "condition": "true"
+    },
+    {
+      "source": "PREPARE",
+      "target": "INVENTORY",
+      "condition": "true"
+    },
+    {
+      "source": "INVENTORY",
+      "target": "MAP",
+      "condition": "true"
+    },
+    {
+      "source": "MAP",
+      "target": "CALC",
+      "condition": "true"
+    },
+    {
+      "source": "CALC",
+      "target": "GATE",
+      "condition": "true"
+    },
+    {
+      "source": "GATE",
+      "target": "ROUTE",
+      "condition": "true"
+    },
+    {
+      "source": "ROUTE",
+      "target": "MAP",
+      "condition": "route_status == 'RETRY_CONFLICT'"
+    },
+    {
+      "source": "ROUTE",
+      "target": "EXPORT",
+      "condition": "route_status == 'PASS' || route_status == 'EVIDENCE_HOLD' || route_status == 'MAX_RETRY_REACHED'"
+    },
+    {
+      "source": "ROUTE",
+      "target": "FINISH",
+      "condition": "route_status == 'TRANSPORT_PAUSED'"
+    },
+    {
+      "source": "EXPORT",
+      "target": "VERIFY",
+      "condition": "true"
+    },
+    {
+      "source": "VERIFY",
+      "target": "FINISH",
+      "condition": "true"
+    },
+    {
+      "source": "FINISH",
+      "target": "end",
+      "condition": "true"
+    }
+  ]
+}

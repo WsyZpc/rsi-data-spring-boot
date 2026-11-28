@@ -1,0 +1,59 @@
+{
+  "id": "@com.horsecoder.common.whuTalent.flowTesting.core/FLOW_NUMERIC_ACCEPTANCE",
+  "name": "FLOW_NUMERIC_ACCEPTANCE",
+  "type": "flow",
+  "title": "带不确定度的数值验收",
+  "description": "按给定限值核对预测误差，独立比较不确定度并回传计算依据。",
+  "params": [
+    {
+      "title": "证据黑板",
+      "name": "blackboard",
+      "type": "String",
+      "notnull": true
+    }
+  ],
+  "results": [
+    {
+      "title": "更新后的证据黑板",
+      "name": "result",
+      "type": "String",
+      "notnull": true
+    }
+  ],
+  "nodes": [
+    {
+      "id": "FLOW_NODE_NUMERIC_ACCEPTANCE",
+      "type": "event",
+      "title": "带不确定度的数值验收",
+      "reference": "FLOW_CODE_NUMERIC_ACCEPTANCE",
+      "params": [
+        {
+          "title": "证据黑板",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ],
+      "results": [
+        {
+          "title": "更新后的证据黑板",
+          "name": "result",
+          "type": "String",
+          "notnull": true
+        }
+      ]
+    }
+  ],
+  "routes": [
+    {
+      "source": "start",
+      "target": "FLOW_NODE_NUMERIC_ACCEPTANCE",
+      "condition": "true"
+    },
+    {
+      "source": "FLOW_NODE_NUMERIC_ACCEPTANCE",
+      "target": "end",
+      "condition": "true"
+    }
+  ]
+}

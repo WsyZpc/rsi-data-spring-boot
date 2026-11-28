@@ -1,0 +1,83 @@
+{
+  "id": "@com.horsecoder.common.whuTalent.flowTesting.core/FLOW_PLE_LANDSCAPE_REVIEW",
+  "name": "FLOW_PLE_LANDSCAPE_REVIEW",
+  "type": "flow",
+  "title": "景观修订审查",
+  "description": "以统一必查项流程处理景观修订，支持自动清单和人工清单。",
+  "params": [
+    {
+      "title": "task_dir",
+      "name": "task_dir",
+      "type": "String",
+      "notnull": true
+    },
+    {
+      "title": "instruction",
+      "name": "instruction",
+      "type": "String",
+      "notnull": true
+    },
+    {
+      "title": "expected_schema",
+      "name": "expected_schema",
+      "type": "String",
+      "notnull": true
+    }
+  ],
+  "results": [
+    {
+      "title": "result",
+      "name": "result",
+      "type": "String",
+      "notnull": true
+    }
+  ],
+  "nodes": [
+    {
+      "id": "REVIEW",
+      "type": "flow",
+      "title": "执行统一必查项审查",
+      "reference": "@com.horsecoder.common.whuTalent.flowTesting.core/FLOW_PLE_ENTITY_REVIEW",
+      "params": [
+        {
+          "title": "task_dir",
+          "name": "task_dir",
+          "type": "String",
+          "notnull": true
+        },
+        {
+          "title": "instruction",
+          "name": "instruction",
+          "type": "String",
+          "notnull": true
+        },
+        {
+          "title": "expected_schema",
+          "name": "expected_schema",
+          "type": "String",
+          "notnull": true
+        }
+      ],
+      "results": [
+        {
+          "title": "result",
+          "name": "result",
+          "type": "String",
+          "notnull": true
+        }
+      ]
+    }
+  ],
+  "routes": [
+    {
+      "source": "start",
+      "target": "REVIEW",
+      "condition": "true"
+    },
+    {
+      "source": "REVIEW",
+      "target": "end",
+      "condition": "true"
+    }
+  ]
+}

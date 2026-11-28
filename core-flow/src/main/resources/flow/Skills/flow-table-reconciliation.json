@@ -1,0 +1,59 @@
+{
+  "id": "@com.horsecoder.common.whuTalent.flowTesting.core/FLOW_TABLE_RECONCILIATION",
+  "name": "FLOW_TABLE_RECONCILIATION",
+  "type": "flow",
+  "title": "表格对账与确定性复算",
+  "description": "逐行核对原表、观察清单和价目表，查重并复算小计和向上取整的担保金额。",
+  "params": [
+    {
+      "title": "证据黑板",
+      "name": "blackboard",
+      "type": "String",
+      "notnull": true
+    }
+  ],
+  "results": [
+    {
+      "title": "更新后的证据黑板",
+      "name": "result",
+      "type": "String",
+      "notnull": true
+    }
+  ],
+  "nodes": [
+    {
+      "id": "FLOW_NODE_TABLE_RECONCILIATION",
+      "type": "event",
+      "title": "表格对账与确定性复算",
+      "reference": "FLOW_CODE_TABLE_RECONCILIATION",
+      "params": [
+        {
+          "title": "证据黑板",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ],
+      "results": [
+        {
+          "title": "更新后的证据黑板",
+          "name": "result",
+          "type": "String",
+          "notnull": true
+        }
+      ]
+    }
+  ],
+  "routes": [
+    {
+      "source": "start",
+      "target": "FLOW_NODE_TABLE_RECONCILIATION",
+      "condition": "true"
+    },
+    {
+      "source": "FLOW_NODE_TABLE_RECONCILIATION",
+      "target": "end",
+      "condition": "true"
+    }
+  ]
+}

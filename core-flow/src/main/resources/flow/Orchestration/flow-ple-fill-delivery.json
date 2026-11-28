@@ -1,0 +1,59 @@
+{
+  "id": "@com.horsecoder.common.whuTalent.flowTesting.core/FLOW_PLE_FILL_DELIVERY",
+  "name": "FLOW_PLE_FILL_DELIVERY",
+  "type": "flow",
+  "title": "审查 Word 交付入口",
+  "description": "以通用 Word 交付流程导出并回读黑板。",
+  "params": [
+    {
+      "title": "blackboard",
+      "name": "blackboard",
+      "type": "String",
+      "notnull": true
+    }
+  ],
+  "results": [
+    {
+      "title": "result",
+      "name": "result",
+      "type": "String",
+      "notnull": true
+    }
+  ],
+  "nodes": [
+    {
+      "id": "DELIVER",
+      "type": "flow",
+      "title": "导出并回读",
+      "reference": "@com.horsecoder.common.whuTalent.flowTesting.core/FLOW_PLE_REVIEW_DOCX",
+      "params": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ],
+      "results": [
+        {
+          "title": "result",
+          "name": "result",
+          "type": "String",
+          "notnull": true
+        }
+      ]
+    }
+  ],
+  "routes": [
+    {
+      "source": "start",
+      "target": "DELIVER",
+      "condition": "true"
+    },
+    {
+      "source": "DELIVER",
+      "target": "end",
+      "condition": "true"
+    }
+  ]
+}

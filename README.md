@@ -1,0 +1,39 @@
+# RSI 后端项目
+
+基于 [上游 Spring Boot 项目](https://github.com/ymxiong/rsi-flow-spring-boot) 的 `254574c`，包含 PLE 审查流程、原子能力注册、局部补证与修订、交付和断点恢复。编排引擎仍使用项目 POM 中的 `flow-spring-boot-starter 0.4.14`。
+
+## 环境和启动
+
+1. 在 IDEA 中以 Maven 项目打开 `pom.xml`，使用 Java 8。课程依赖从课程 Maven 仓库解析，按课程说明配置 Maven 的仓库访问。
+2. 安装 Python 3.9 或以上，并用同一个解释器安装 `pypdf`、`python-docx`、`openpyxl`。跑 IFC 模型检查时再安装 `ifcopenshell`。
+3. 在 IDEA 新建 Application 运行配置，模块用 `core-test`，主类用 `com.horsecoder.common.whuTalent.core.test.starter.AppTestStarter`，Program arguments 填 `--server.port=18080`。
+4. VM options 填下列参数，并把 Python 路径改成自己的。
+
+```text
+-Dsun.net.spi.nameservice.provider.1=dns,local-dns-provider -Dsun.net.spi.nameservice.provider.2=default -Dple.python="C:\path\to\python.exe"
+```
+
+在同一配置的 Environment variables 中添加：
+
+| 变量 | 用途 |
+| --- | --- |
+| `PLE_TASK_ROOT` | 本机 PLE 开发集的 `data/tasks` 绝对路径 |
+| `PLE_LLM_BASE_URL` | 自己使用的兼容模型接口地址 |
+| `PLE_LLM_API_KEY` | 自己的模型 Key，只填在本机运行配置 |
+| `PLE_LLM_MODEL` | 可选，默认 `qwen3.5-plus` |
+| `RSI_DB_PASSWORD` | 使用需认证的数据库配置时填写 |
+
+启动后打开 [本机 API 文档](http://127.0.0.1:18080/v2/api-docs) 确认服务响应。从项目根目录执行下面的命令可单跑 LES，实际题库由课程渠道提供。
+
+```powershell
+$board = & '.\scripts\run_les_review.ps1' -TaskId 'les-mesh-resolution' -TaskRoot 'C:\path\to\data\tasks'
+$board | Format-List route_status, retry_count, schema_ok, artifact_path, trace_id
+```
+
+前端也可发起同一流程。Word 回读通过表示产物可以读取，工程验收状态看 `route_status`。通信暂停时，可用 `scripts/replay_review.py` 读取该次 `final.json` 并传入 `resume`。
+
+## 代码入口
+
+- [编排定义](core-flow/src/main/resources/flow/Orchestration/)保存在后端项目。
+- [原子能力注册](core-flow/src/main/resources/flow/Skills/)对接 Spring Flow 节点。
+- [Python 能力实现](core-flow/src/main/resources/skills/)负责证据读取、复算、审查和导出。

@@ -1,0 +1,59 @@
+{
+  "id": "@com.horsecoder.common.whuTalent.flowTesting.core/FLOW_TIME_SERIES_ALIGNMENT",
+  "name": "FLOW_TIME_SERIES_ALIGNMENT",
+  "type": "flow",
+  "title": "时序事件定位与对齐",
+  "description": "从 CSV 或带来源的时序样本定位阈值穿越，并在指定时刻取值，保留插值所用记录。",
+  "params": [
+    {
+      "title": "证据黑板",
+      "name": "blackboard",
+      "type": "String",
+      "notnull": true
+    }
+  ],
+  "results": [
+    {
+      "title": "更新后的证据黑板",
+      "name": "result",
+      "type": "String",
+      "notnull": true
+    }
+  ],
+  "nodes": [
+    {
+      "id": "FLOW_NODE_TIME_SERIES_ALIGNMENT",
+      "type": "event",
+      "title": "时序事件定位与对齐",
+      "reference": "FLOW_CODE_TIME_SERIES_ALIGNMENT",
+      "params": [
+        {
+          "title": "证据黑板",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ],
+      "results": [
+        {
+          "title": "更新后的证据黑板",
+          "name": "result",
+          "type": "String",
+          "notnull": true
+        }
+      ]
+    }
+  ],
+  "routes": [
+    {
+      "source": "start",
+      "target": "FLOW_NODE_TIME_SERIES_ALIGNMENT",
+      "condition": "true"
+    },
+    {
+      "source": "FLOW_NODE_TIME_SERIES_ALIGNMENT",
+      "target": "end",
+      "condition": "true"
+    }
+  ]
+}
