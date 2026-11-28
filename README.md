@@ -38,12 +38,42 @@ export PLE_TASKS_ROOT="$HOME/ple-week02/data/tasks"
 
 组员也可用各自获批的 Hugging Face 账号，在研究仓执行六题下载脚本。使用本 README 下方安装的评分工具时，将 `PLE_KIT` 指向 `~/ple-eval-kit`。脚本默认将题库放在 `~/ple_harness/data/tasks`。 [官方题库下载与复跑步骤](https://github.com/WsyZpc/ple-research/blob/main/experiments/rsi/REPRODUCE.md)
 
-## 环境和启动
+## Windows 首次启动
 
-1. 在 IDEA 中以 Maven 项目打开 `pom.xml`，使用 Java 8。课程依赖从课程 Maven 仓库解析，按课程说明配置 Maven 的仓库访问。
-2. 安装 Python 3.9 或以上，并用同一个解释器安装 `pypdf`、`python-docx`、`openpyxl`。跑 IFC 模型检查时再安装 `ifcopenshell`。
-3. 在 IDEA 新建 Application 运行配置，模块用 `core-test`，主类用 `com.horsecoder.common.whuTalent.core.test.starter.AppTestStarter`，Program arguments 填 `--server.port=18080`。
-4. VM options 填下列参数，并把 Python 路径改成自己的。
+先从课程渠道取得 PLE 开发集和 Maven 依赖仓的访问配置。两份 README 的示例统一使用后端 `18080`、前端 `3000`。Docker 可留到需要自动评分时再配置。
+
+```powershell
+git clone https://github.com/WsyZpc/rsi-data-spring-boot.git
+cd rsi-data-spring-boot
+```
+
+### 安装依赖
+
+1. 在 IDEA 中打开仓库根目录的 `pom.xml`，将项目 SDK 和 Maven 导入使用的 JDK 都设为 **Java 8**，然后重新加载 Maven 项目。若课程依赖解析失败，先检查课程 Maven 配置是否生效。
+2. 建议用 Python 3.11。下例新建独立环境，也可使用现有 Conda 环境。`python.exe` 必须和下面 IDEA 的 VM options 指定的是同一个解释器。下例包含回读 IFC 需要的库。
+
+```powershell
+py -3.11 -m venv "$env:USERPROFILE\rsi-review-venv"
+$python = "$env:USERPROFILE\rsi-review-venv\Scripts\python.exe"
+& $python -m pip install pypdf python-docx openpyxl ifcopenshell shapely
+& $python -c "import sys, pypdf, docx, openpyxl, ifcopenshell, shapely; print(sys.executable)"
+```
+
+题库路径指向包含各题目录的 `data/tasks`。例如 `C:\ple\data\tasks\les-mesh-resolution\instruction.md` 存在时，`PLE_TASK_ROOT` 填 `C:\ple\data\tasks`。保留题库原来的 `environment/files` 或 `environment/filesystem` 目录结构。
+
+### 在 IDEA 运行 `AppTestStarter`
+
+打开「运行 → 编辑配置」，新建 **Application**，按下表填写。
+
+| 配置项 | 值 |
+| --- | --- |
+| JRE | Java 8 |
+| Use classpath of module | `core-test` |
+| Main class | `com.horsecoder.common.whuTalent.core.test.starter.AppTestStarter` |
+| Working directory | 仓库根目录 |
+| Program arguments | `--server.port=18080` |
+
+通过「修改选项 → 添加 VM 选项」填入下面一行，将 Python 路径替换成上一节打印的完整路径。
 
 ```text
 -Dsun.net.spi.nameservice.provider.1=dns,local-dns-provider -Dsun.net.spi.nameservice.provider.2=default -Dple.python="C:\path\to\python.exe"
@@ -54,19 +84,36 @@ export PLE_TASKS_ROOT="$HOME/ple-week02/data/tasks"
 | 变量 | 用途 |
 | --- | --- |
 | `PLE_TASK_ROOT` | 本机 PLE 开发集的 `data/tasks` 绝对路径 |
-| `PLE_LLM_BASE_URL` | 自己使用的兼容模型接口地址 |
-| `PLE_LLM_API_KEY` | 自己的模型 Key，只填在本机运行配置 |
-| `PLE_LLM_MODEL` | 可选，默认 `qwen3.5-plus` |
-| `RSI_DB_PASSWORD` | 使用需认证的数据库配置时填写 |
+| `PLE_LLM_BASE_URL` | 运行需要模型的题目时，填 OpenAI 兼容接口的基础地址，例如 `https://你的模型网关/v1` |
+| `PLE_LLM_API_KEY` | 运行需要模型的题目时，填自己的 Key，只保存在本机运行配置 |
+| `PLE_LLM_MODEL` | 填该接口可用的模型名。省略时使用 `qwen3.5-plus` |
 
-启动后打开 [本机 API 文档](http://127.0.0.1:18080/v2/api-docs) 确认服务响应。从项目根目录执行下面的命令可单跑 LES，实际题库由课程渠道提供。
+点击运行，等控制台出现 `Tomcat started on port(s): 18080`，再打开 [本机 API 文档](http://127.0.0.1:18080/v2/api-docs)。`AppTestStarter` 会启动本地嵌入式数据库，数据库端口为 `49910`。若日志提示端口占用或数据库连接失败，先检查是否还有另一份后端实例在运行。如果改用其他 HTTP 端口，前端的 `RSI_BACKEND_ORIGIN` 和终端脚本的 `-Uri` 也要改到同一端口。
+
+如果 API 文档能打开，但运行返回 `HTTP 700` 且 IDEA 日志提示「流程未找到」，先确认当前启动的是本仓库里的 `AppTestStarter`。重新加载 Maven、执行「构建 → 重新构建项目」并重启后端，让本仓库的流程 JSON 和 Python 资源进入运行类路径。
+
+### 跑一题验证交付
+
+按[前端启动指南](https://github.com/WsyZpc/rsi-data-platform/blob/main/README.md#首次运行)启动页面后，先用「LES 网格分辨率」联调。使用本仓库默认配置时，后端按题库原始证据生成 Word，适合在还未配置模型 Key 和 Docker 时验证链路。点击「运行」后，查看回读状态、交付物路径和追踪编号。
+
+也可以从后端仓库根目录直接用 PowerShell 跑默认的 LES 流程。将示例路径替换成自己的题库路径。
 
 ```powershell
 $board = & '.\scripts\run_les_review.ps1' -TaskId 'les-mesh-resolution' -TaskRoot '\\wsl.localhost\Ubuntu\home\你的WSL用户名\ple-week02\data\tasks'
 $board | Format-List route_status, retry_count, schema_ok, artifact_path, trace_id
 ```
 
-前端也可发起同一流程。Word 回读通过表示产物可以读取，工程验收状态看 `route_status`。通信暂停时，可用 `scripts/replay_review.py` 读取该次 `final.json` 并传入 `resume`。
+交付物默认保存在当前 Windows 用户目录下的 `ple-submissions`。回读状态看 `schema_ok`，工程验收按 `route_status` 和实际交付内容核对。通信暂停时，可用 `scripts/replay_review.py` 读取该次 `final.json` 并传入 `resume`。
+
+## 不使用 Docker 的证据查验
+
+**可以跳过 Docker 配置，直接运行 RSI 并人工查验本次交付物。** Docker 仅用于下方的 PLE 自动评分。
+
+1. 运行所选题目，用返回的 `artifact_path` 打开本次生成的 Word 或 IFC，并记录 `trace_id`，以便回查同一次运行的结果。
+2. 打开[研究仓的周任务修复对照 CSV](https://github.com/WsyZpc/ple-research/blob/main/results/evidence/week02/%E5%91%A8%E4%BB%BB%E5%8A%A1_10%E6%9D%A1%E4%BF%AE%E5%A4%8D%E5%AF%B9%E7%85%A7.csv)。按「任务 ID」找到对应的 P01–P10 条目，先核对「同一输入及关键材料」，再逐条按「通过判据」查验交付物中的数值、依据和处置结论。
+3. 参考「修复前实际结果」写下本次对照结论，标记通过、部分完成或尚未通过，并记录产物路径和关键证据位置。若本轮没有交付物，记录运行状态和诊断。
+
+使用这条路径时，查验记录可作为周任务的验收证据，本次 PLE 分数标记为「未自动评分」。
 
 ## 对本次交付物评分
 
@@ -83,9 +130,13 @@ uv tool install 'harbor==0.20.0' --with websockets
 docker info
 ```
 
-设置本机的 `JUDGE_BASE_URL`、`JUDGE_MODEL`、`JUDGE_API_KEY`。回到后端仓根目录，使用评分工具的 Python 环境执行脚本。下面以景观题为例，路径换成当前机器的实际路径。
+需要模型裁判的题目还需设置本机的 `JUDGE_BASE_URL`、`JUDGE_MODEL`、`JUDGE_API_KEY`。切回后端仓库根目录，使用评分工具的 Python 环境执行脚本。下面以景观题为例，路径换成当前机器的实际路径。
 
 ```bash
+export PLE_TASKS_ROOT="$HOME/ple-week02/data/tasks"
+export PLE_SCORE_ARTIFACT_ROOT='/mnt/c/Users/你的用户名/ple-submissions'
+export ARTIFACT_PATH='/本次交付物的实际路径/Memo_to_Callaway_L4_Revision.docx'
+
 ~/ple-eval-kit/.venv/bin/python scripts/score_ple_artifact.py \
   --kit "$HOME/ple-eval-kit" --tasks-dir "$PLE_TASKS_ROOT" \
   --task landscape-sheet-revision --artifact "$ARTIFACT_PATH" \
@@ -104,6 +155,5 @@ docker info
 
 ## 其他仓库
 
-- [前端应用](https://github.com/WsyZpc/rsi-data-platform)
-- [后端应用](https://github.com/WsyZpc/rsi-data-spring-boot)
-- [研究说明、案例 CSV 和复跑证据](https://github.com/WsyZpc/ple-research)
+- [前端仓库](https://github.com/WsyZpc/rsi-data-platform)
+- [研究报告与案例证据](https://github.com/WsyZpc/ple-research)
