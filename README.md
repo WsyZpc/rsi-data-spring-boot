@@ -12,31 +12,35 @@
 
 [逐条验收与评分证据](https://github.com/WsyZpc/ple-research/blob/main/results/evidence/week02/README.md)
 
-## 六题题库与本地 data.zip
+## 在 WSL 解压六题任务材料
 
-PLE 的原始题库通过官方授权取得。已有本地 `data.zip` 时，压缩包内含六个 `data/tasks/<任务 ID>/` 目录。每题包括 `instruction.md`、`task.toml`、`environment/` 和 `tests/`。部分文件名含 Windows 文件系统不支持的字符，请在 WSL 中解压到 Linux 目录。 [PLE 数据集访问条款](https://huggingface.co/datasets/google/physical-engineerings-last-exam/blob/main/README.md?code=true)
+PLE 的原始题库通过官方授权取得。以下以本地的 `data.zip` 为例，假设压缩包内是 `data/tasks/<任务 ID>/` 的结构。请在 WSL 内解压到 Linux 主目录 `~/ple-week02`。这样可以保留原目录和 Windows 文件系统不支持的文件名。 [PLE 数据集访问条款](https://huggingface.co/datasets/google/physical-engineerings-last-exam/blob/main/README.md?code=true)
 
-#附件里面有data的zip
-
-例如，桌面上的 `data.zip` 可在 WSL 中这样解压。把路径里的用户名替换成实际的 Windows 用户名。
+打开 Ubuntu（WSL）终端，运行下面的命令。把 `你的Windows用户名` 和 `data.zip` 换成自己的用户名及文件名。如果文件在桌面，把 `Downloads` 改为 `Desktop`。
 
 ```bash
-archive='/mnt/c/Users/你的Windows用户名/Desktop/data.zip'
-python3 -m zipfile -e "$archive" "$HOME/ple-week02"
-test -f "$HOME/ple-week02/data/tasks/les-mesh-resolution/task.toml"
+archive='/mnt/c/Users/你的Windows用户名/Downloads/data.zip'
+dest="$HOME/ple-week02"
+tasks="$dest/data/tasks"
+
+if python3 -m zipfile -e "$archive" "$dest" &&
+   test -r "$tasks/les-mesh-resolution/instruction.md" &&
+   test -r "$tasks/les-mesh-resolution/task.toml"; then
+  printf '已解压，LES 题面和任务配置可读取：%s\n' "$tasks"
+else
+  printf '请检查 ZIP 路径和解压后的目录层级。\n' >&2
+fi
 ```
 
-Windows IDEA 的 `PLE_TASK_ROOT` 填解压后包含六个任务子目录的 `tasks` 层。在默认 Ubuntu 发行版中，路径形如：
+**题库路径填各题目录的共同父目录。** 如果压缩包多包了一层目录，用 `find "$dest" -name task.toml` 查看实际位置。例如找到 `…/tasks/les-mesh-resolution/task.toml`，就把 `…/tasks` 填入下面的设置。保留每题的 `environment/` 和评分需要的 `tests/`。
 
-```text
-\\wsl.localhost\Ubuntu\home\你的WSL用户名\ple-week02\data\tasks
-```
-
-前端和评分器在 WSL 运行时，可在各自的启动终端设置这个变量。
+**WSL 前端和评分器**在各自的启动终端设置 `PLE_TASKS_ROOT`。如果压缩包的目录层级不同，把下面的路径换成实际路径。
 
 ```bash
 export PLE_TASKS_ROOT="$HOME/ple-week02/data/tasks"
 ```
+
+**Windows IDEA 后端**在运行配置的环境变量中设置 `PLE_TASK_ROOT`。在刚执行过 `export` 的 WSL 终端运行 `wslpath -w "$PLE_TASKS_ROOT"`，把输出的完整路径复制到该变量中，然后重启后端使配置生效。默认 Ubuntu 的路径形如 `\\wsl.localhost\Ubuntu\home\你的WSL用户名\ple-week02\data\tasks`。
 
 组员也可用各自获批的 Hugging Face 账号，在研究仓执行六题下载脚本。使用本 README 下方安装的评分工具时，将 `PLE_KIT` 指向 `~/ple-eval-kit`。脚本默认将题库放在 `~/ple_harness/data/tasks`。 [官方题库下载与复跑步骤](https://github.com/WsyZpc/ple-research/blob/main/experiments/rsi/REPRODUCE.md)
 
