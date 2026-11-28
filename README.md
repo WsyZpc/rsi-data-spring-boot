@@ -2,6 +2,16 @@
 
 基于 [上游 Spring Boot 项目](https://github.com/ymxiong/rsi-flow-spring-boot) 的 `254574c`，包含 PLE 审查流程、原子能力注册、局部补证与修订、交付和断点恢复。编排引擎仍使用项目 POM 中的 `flow-spring-boot-starter 0.4.14`。
 
+## 第二周验收进度
+
+截至 2026-11-28，六道 PLE 开发题拆出的 10 条案例中，**7 条通过、2 条部分完成、1 条尚未通过**。
+
+- **通过**。P01–P05、P08、P10。LES 的 P01–P03 均通过，整题本地复评为 51/82。填土 P04、P05 以固定回复回放验收，通用自动清单版待实跑。
+- **部分完成**。工程估算 P06 的 2.36 数量已通过，小计和保函额待补。P07 已写明坡道无匹配项，仍待补 C-6 平面图出处。
+- **尚未通过**。E119 的 P09 已通过固定回复回放，新版实际模型产物待复评。
+
+[逐条验收与评分证据](https://github.com/WsyZpc/ple-research/blob/main/results/evidence/week02/README.md)
+
 ## 环境和启动
 
 1. 在 IDEA 中以 Maven 项目打开 `pom.xml`，使用 Java 8。课程依赖从课程 Maven 仓库解析，按课程说明配置 Maven 的仓库访问。
