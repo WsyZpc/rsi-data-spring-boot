@@ -79,7 +79,3 @@ fabric.properties
 
 application-prod*.yaml
 Dockerfile.prod*
-
-.env*
-ple-submissions/
-ple-traces/

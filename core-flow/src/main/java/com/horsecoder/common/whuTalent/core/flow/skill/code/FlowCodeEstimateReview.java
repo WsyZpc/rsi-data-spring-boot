@@ -24,6 +24,11 @@ public class FlowCodeEstimateReview {
         runScript("inventory", blackboard, "blackboard");
     }
 
+    @Flow("FLOW_CODE_PLE_ESTIMATE_BIND_EVIDENCE")
+    public void bindEvidence(String blackboard) throws IOException, InterruptedException {
+        runScript("bind_evidence", blackboard, "blackboard");
+    }
+
     @Flow("FLOW_CODE_PLE_ESTIMATE_MAPPING")
     public void mapping(String blackboard) throws IOException, InterruptedException {
         runScript("mapping", blackboard, "blackboard");
@@ -50,9 +55,10 @@ public class FlowCodeEstimateReview {
     }
 
     @Flow("FLOW_CODE_PLE_ESTIMATE_ROUTE")
-    public void route(String blackboard) {
-        String status = com.alibaba.fastjson.JSONObject.parseObject(blackboard).getString("route_status");
-        FlowEngine.instance().register("route_status", status).register("blackboard", blackboard);
+    public void route(String blackboard) throws IOException, InterruptedException {
+        String result = PleSkillTrace.run("estimate_route", blackboard, input -> execute("route", input));
+        String status = com.alibaba.fastjson.JSONObject.parseObject(result).getString("route_status");
+        FlowEngine.instance().register("route_status", status).register("blackboard", result);
     }
 
     @Flow("FLOW_CODE_PLE_ESTIMATE_FINISH")
@@ -78,6 +84,7 @@ public class FlowCodeEstimateReview {
         Path script = work.resolve("estimate_review.py");
         Path guard = work.resolve("roundtrip_schema_guard.py");
         Path common = work.resolve("skill_common.py");
+        Path table = work.resolve("table_reconciliation.py");
         Path input = work.resolve("input.json");
         Path output = work.resolve("output.json");
         Process process = null;
@@ -85,6 +92,9 @@ public class FlowCodeEstimateReview {
             copyResource("estimate_review.py", script);
             copyResource("roundtrip_schema_guard.py", guard);
             copyResource("skill_common.py", common);
+            if ("mapping".equals(action)) {
+                copyResource("table_reconciliation.py", table);
+            }
             Files.write(input, blackboard.getBytes(StandardCharsets.UTF_8));
             String python = System.getProperty("ple.python", "python");
             long timeout = Long.getLong("ple.skill.timeout.seconds", 180L);
@@ -112,6 +122,7 @@ public class FlowCodeEstimateReview {
             Files.deleteIfExists(guard);
             Files.deleteIfExists(script);
             Files.deleteIfExists(common);
+            Files.deleteIfExists(table);
             Files.deleteIfExists(work);
         }
     }

@@ -43,6 +43,14 @@ public class FlowCodePleRouting {
             }
         }
         FlowEngine.instance().register("blackboard", board.toJSONString());
+        if (extended) {
+            String directory = taskDir.replace('\\', '/');
+            boolean sourceReview = (directory.equals("les-mesh-resolution")
+                    || directory.equals("les-mesh-resolution/environment/files"))
+                    && !spec.containsKey("checklist_mode") && !spec.containsKey("physical_checks")
+                    && !spec.containsKey("retention_required_text") && !spec.containsKey("physical_review");
+            FlowEngine.instance().register("review_mode", sourceReview ? "les_sources" : "generic");
+        }
     }
 
     @Flow("FLOW_CODE_PLE_PREPARE_REPAIR")

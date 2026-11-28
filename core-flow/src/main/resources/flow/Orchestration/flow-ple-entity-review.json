@@ -64,6 +64,12 @@
           "name": "blackboard",
           "type": "String",
           "notnull": true
+        },
+        {
+          "title": "review_mode",
+          "name": "review_mode",
+          "type": "String",
+          "notnull": true
         }
       ]
     },
@@ -110,6 +116,50 @@
           "notnull": true
         }
       ]
+    },
+    {
+      "id": "LES_DELIVERY",
+      "type": "flow",
+      "title": "LES 原始证据复核与交付",
+      "reference": "@com.horsecoder.common.whuTalent.flowTesting.core/FLOW_PLE_LES_DELIVERY",
+      "params": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ],
+      "results": [
+        {
+          "title": "result",
+          "name": "result",
+          "type": "String",
+          "notnull": true
+        }
+      ]
+    },
+    {
+      "id": "LES_FINISH",
+      "type": "event",
+      "title": "记录 LES 最终黑板",
+      "reference": "FLOW_CODE_PLE_FINISH_TRACE",
+      "params": [
+        {
+          "title": "result",
+          "name": "result",
+          "type": "String",
+          "notnull": true
+        }
+      ],
+      "results": [
+        {
+          "title": "result",
+          "name": "result",
+          "type": "String",
+          "notnull": true
+        }
+      ]
     }
   ],
   "routes": [
@@ -126,6 +176,21 @@
     {
       "source": "RECON",
       "target": "REVIEW",
+      "condition": "review_mode == 'generic'"
+    },
+    {
+      "source": "RECON",
+      "target": "LES_DELIVERY",
+      "condition": "review_mode == 'les_sources'"
+    },
+    {
+      "source": "LES_DELIVERY",
+      "target": "LES_FINISH",
+      "condition": "true"
+    },
+    {
+      "source": "LES_FINISH",
+      "target": "end",
       "condition": "true"
     },
     {

@@ -3,7 +3,7 @@
   "name": "FLOW_PLE_CONTINUE_ESTIMATE_REVIEW",
   "type": "flow",
   "title": "工程估算对账与节点恢复",
-  "description": "先独立提取图纸项目，再逐行匹配价目表、复算并处理待核行，最后导出并回读签字备忘录。",
+  "description": "先锁定可复算的图纸和价目表证据，保留已核验项目并补充盘点，再逐行匹配、复算及回读。",
   "params": [
     {
       "title": "blackboard",
@@ -94,9 +94,21 @@
       ]
     },
     {
+      "id": "BIND_EVIDENCE",
+      "type": "event",
+      "title": "锁定有证据的计量与定价",
+      "reference": "FLOW_CODE_PLE_ESTIMATE_BIND_EVIDENCE",
+      "params": [
+        { "title": "blackboard", "name": "blackboard", "type": "String", "notnull": true }
+      ],
+      "results": [
+        { "title": "blackboard", "name": "blackboard", "type": "String", "notnull": true }
+      ]
+    },
+    {
       "id": "INVENTORY",
       "type": "event",
-      "title": "独立盘点图纸应对账项目",
+      "title": "逐条补充盘点并保留已核验记录",
       "reference": "FLOW_CODE_PLE_ESTIMATE_INVENTORY",
       "params": [
         {
@@ -289,7 +301,7 @@
     },
     {
       "source": "ENTRY",
-      "target": "INVENTORY",
+      "target": "BIND_EVIDENCE",
       "condition": "entry == 'INVENTORY'"
     },
     {
@@ -304,6 +316,11 @@
     },
     {
       "source": "PREPARE",
+      "target": "BIND_EVIDENCE",
+      "condition": "true"
+    },
+    {
+      "source": "BIND_EVIDENCE",
       "target": "INVENTORY",
       "condition": "true"
     },

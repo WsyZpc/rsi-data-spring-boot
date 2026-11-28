@@ -3,7 +3,7 @@
   "name": "FLOW_PLE_LES_DELIVERY",
   "type": "flow",
   "title": "LES Word 交付",
-  "description": "按本题规定的文件名导出审查意见，回读文件并返回核验黑板。",
+  "description": "按 LES 专用原始证据核验网格、测点和闭合说明，导出并回读审查意见。",
   "params": [
     {
       "title": "blackboard",
@@ -21,6 +21,28 @@
     }
   ],
   "nodes": [
+    {
+      "id": "SOURCE_REVIEW",
+      "type": "event",
+      "title": "LES 原始证据复核",
+      "reference": "FLOW_CODE_PLE_LES_SOURCE_REVIEW",
+      "params": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ],
+      "results": [
+        {
+          "title": "blackboard",
+          "name": "blackboard",
+          "type": "String",
+          "notnull": true
+        }
+      ]
+    },
     {
       "id": "EXPORT",
       "type": "event",
@@ -119,6 +141,11 @@
   "routes": [
     {
       "source": "start",
+      "target": "SOURCE_REVIEW",
+      "condition": "true"
+    },
+    {
+      "source": "SOURCE_REVIEW",
       "target": "EXPORT",
       "condition": "true"
     },

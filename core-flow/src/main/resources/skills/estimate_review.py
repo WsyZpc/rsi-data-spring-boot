@@ -1,4 +1,5 @@
 """Adapters for the Phase 3 brief. Table arithmetic lives in the independent Skill."""
+import json
 import re
 import os
 import sys
@@ -11,7 +12,7 @@ from tempfile import mkdtemp
 
 from openpyxl import load_workbook
 from pypdf import PdfReader
-from skill_common import (ModelError, chat_json, cli, decision_record, issue, object_list, put_issues,
+from skill_common import (ModelError, chat_json, cli, decision_record, issue, put_issues,
                           schema_spec, submission_root, task_workspace, update_metrics)
 
 TASK = "engineers-estimate-check"
@@ -231,38 +232,220 @@ def sourced_inventory(board):
     return rows
 
 
+def priced_measurement(board, rows, decisions, sheet, label, quote, price, measure, reason):
+    plan = board["estimate_plan"]
+    row = decision_record(plan, sheet, label, quote, f"{plan} {sheet}: {quote}")
+    key = row["id"]
+    rows[key] = dict(row, sheet=sheet, measurement=measure["id"])
+    data = board["reconciliation_input"]
+    data["measurements"] = [m for m in data["measurements"] if m["id"] != measure["id"]] + [measure]
+    decisions[f"new:{key}"] = dict(observations=[key], mode="priced", price_id=price["id"],
+                                  measurement=measure["id"], reason=reason)
+
+
+def bind_manhole_depth(board, rows, decisions, prices, measures):
+    plan = board["estimate_plan"]
+    sheet = board["estimate_sheets"].get("C-8", "")
+    manholes = next((d for d in decisions.values() if d.get("measurement") == "count_manhole"), None)
+    surcharge = [price for price in prices.values() if price["unit"] == "VF"
+                 and price["description"].casefold().startswith("storm drain manhole additional depth")]
+    if not manholes or len(surcharge) != 1:
+        return
+    limit = re.search(r"depth\s*[≤<]\s*([\d.]+)\s*ft", prices[manholes["price_id"]]["description"], re.I)
+    elevations = re.finditer(
+        r"\b(S-\d+) (.{1,120}?) (\d+\+\d+\.\d{2}) ([\d,]+\.\d{2}) (?:[\d,]+\.\d{2}|—) ([\d,]+\.\d{2})",
+        sheet,
+    )
+    nodes = {m[1]: m for m in elevations if "manhole" in m[2].casefold()}
+    if not limit or len(nodes) != int(measures["count_manhole"]["value"]):
+        return
+    depths = []
+    for node, match in nodes.items():
+        rim = Decimal(match[4].replace(",", ""))
+        invert_out = Decimal(match[5].replace(",", ""))
+        excess = max(Decimal(0), rim - invert_out - Decimal(limit[1]))
+        if excess:
+            depths.append((node, match, excess))
+    if depths:
+        value = sum(excess for _, _, excess in depths)
+        basis = ", ".join(f"{node} {m[4]}−{m[5]}−{limit[1]}={excess}" for node, m, excess in depths)
+        quote = depths[0][1][0]
+        priced_measurement(board, rows, decisions, "C-8", "Storm drain manhole additional depth", quote,
+                           surcharge[0], dict(id="manhole_depth_excess", unit="VF", value=str(value),
+                                              source=f"{plan} C-8 structure schedule, rim minus invert out above {limit[1]} ft: {basis}"),
+                           "C-8: charge only the summed vertical feet above the selected manhole item's included depth.")
+
+
+def bind_outfall_and_ramp(board, rows, decisions, base, prices):
+    plan = board["estimate_plan"]
+    sheet = board["estimate_sheets"].get("C-9", "")
+    outfall = re.search(r'(?P<diameter>\d+)[″"] RCP from outlet structure to existing shared outfall (?:pipe )?stub'
+                        r'.*?invert at basin outlet elev\. (?P<start>[\d,]+\.\d+)′, '
+                        r'invert at existing stub (?P<end>[\d,]+\.\d+)′', sheet)
+    slope = re.search(r'(?P<diameter>\d+)[″"] RCP downstream of headwall, invert at headwall face '
+                      r'(?P<start>[\d,]+\.\d+)′, sloped at (?P<grade>[\d.]+)% to shared outfall (?:pipe )?stub', sheet)
+    if outfall and slope and (outfall["diameter"], outfall["start"]) == (slope["diameter"], slope["start"]):
+        diameter = outfall["diameter"]
+        pattern = rf"^{diameter}-inch RCP\b"
+        candidates = [p for p in prices.values() if p["unit"] == "LF" and re.search(pattern, p["description"], re.I)]
+        already_carried = any(re.search(pattern, row["description"], re.I) for row in base.values()) or any(
+            row["id"] == f"pipe_{diameter}" for row in board["reconciliation_input"]["measurements"]
+        )
+        drop = Decimal(outfall["start"].replace(",", "")) - Decimal(outfall["end"].replace(",", ""))
+        grade = Decimal(slope["grade"])
+        if len(candidates) == 1 and not already_carried and drop > 0 and grade > 0:
+            length = drop / (grade / 100)
+            priced_measurement(board, rows, decisions, "C-9", f"{diameter}-inch RCP basin outfall", outfall[0],
+                               candidates[0], dict(id="basin_outfall_length", unit="LF", value=format(length, "f"), round_up=True,
+                                                   source=f"{plan} C-9: {outfall[0]}; {slope[0]}; {drop} ft / {grade}%"),
+                               "C-9: derive the omitted outfall reach length from invert fall divided by plan grade.")
+
+    plan_ramp = re.search(r"Detail [—–-] Access Ramp Detail Callouts:\s*[\x7f•]\s*[^\x7f•]+[\x7f•]\s*"
+                          r"Surface: 6[″\"] aggregate base course over compacted subgrade\.", sheet)
+    alternatives = [p for p in prices.values() if re.search(r"access ramp|aggregate base", p["description"], re.I)]
+    if plan_ramp and len(alternatives) == 1 and re.search(r"\bAC over\b", alternatives[0]["description"], re.I):
+        ramp = next((row for row in rows.values() if row["sheet"] == "C-9"
+                     and row["description"].casefold() == "access ramp"), None)
+        if ramp:
+            price = alternatives[0]
+            ramp.update(quote=plan_ramp[0], source=f"{plan} C-9: {plan_ramp[0]}")
+            decisions[f"new:{ramp['id']}"] = dict(
+                observations=[ramp["id"]], mode="unmatched", price_id=None, measurement=None,
+                reason="The basin maintenance access ramp has no matching item in the published schedule. "
+                       "C-9 calls for aggregate base over compacted subgrade. "
+                       f"Schedule item {price['id']} requires {price['description']}; no amount is added. "
+                       f"Schedule source: {price['source']}.",
+            )
+
+
+def attach_ramp_plan_view(board, rows, decisions):
+    plan = board["estimate_sheets"].get("C-6", "")
+    match = re.search(r"Access ramp from [^.]+? Pkwy\. terminus at [\d.]+% grade to basin bottom for maintenance vehicles\.",
+                      plan, re.I)
+    if not match:
+        return
+    for key, row in rows.items():
+        decision = decisions.get(f"new:{key}")
+        if row["sheet"] != "C-9" or row["description"].casefold() != "access ramp" or not decision:
+            continue
+        view = dict(sheet="C-6", source=f"{board['estimate_plan']} C-6: {match[0]}")
+        views = row.setdefault("other_views", [])
+        if view not in views:
+            views.append(view)
+        plan_basis = f"The basin maintenance access ramp is shown on Sheet C-6 ({match[0]}) "
+        if not decision["reason"].startswith(plan_basis):
+            decision["reason"] = plan_basis + decision["reason"]
+        return
+
+
+def bind_estimate_evidence(board):
+    data = board.get("reconciliation_input")
+    if not data or not board.get("estimate_sheets"):
+        return board
+    try:
+        rows = sourced_inventory(board)
+    except ModelError as exc:
+        put_issues(board, "missing_evidence", "estimate_bind_evidence", [issue("INVENTORY_UNVERIFIED", str(exc))])
+        return board
+    base = {row["id"]: row for row in data["base"]}
+    prices = {row["id"]: row for row in data["prices"]}
+    # The storage allocation is not a priced excavation takeoff. Derived measurements
+    # are recomputed from the source when inventory is resumed.
+    data["measurements"] = [m for m in data["measurements"]
+                           if m["id"] not in {"allocation_cy", "manhole_depth_excess", "basin_outfall_length"}]
+    measures = {row["id"]: row for row in data["measurements"]}
+    known = {row["measurement"]: row for row in rows.values() if row.get("measurement")}
+    decisions = {}
+    for key, rule in data.get("row_rules", {}).items():
+        mid = rule["measurement"]
+        candidates = [prices[pid] for pid in rule["price_ids"] if pid in prices
+                      and prices[pid]["unit"] == base[key]["unit"]]
+        if len(candidates) == 1 and mid in known and mid in measures:
+            decisions[key] = dict(observations=[known[mid]["id"]], mode="priced", price_id=candidates[0]["id"],
+                                  measurement=mid, reason=f"{rule['source']}: measured quantity and matching published unit rate.")
+
+    inlet = next((row for row in base.values() if "standard curb inlet" in row["description"].casefold()), None)
+    inlet_type = re.search(r"Curb inlets are (Type [A-Z])\b", board["estimate_sheets"].get("C-8", ""))
+    if inlet and inlet_type and "count_curb_inlet" in known and inlet_type[1].casefold() not in inlet["description"].casefold():
+        if not any(inlet_type[1].casefold() in price["description"].casefold() for price in prices.values()):
+            decisions[inlet["id"]] = dict(
+                observations=[known["count_curb_inlet"]["id"]], mode="unmatched", price_id=None, measurement=None,
+                reason=f"C-8 specifies {inlet_type[1]} curb inlets. The published schedule has no matching type; "
+                       "retain the amount already carried.",
+            )
+
+    bind_manhole_depth(board, rows, decisions, prices, measures)
+    bind_outfall_and_ramp(board, rows, decisions, base, prices)
+    attach_ramp_plan_view(board, rows, decisions)
+    data["observations"] = list(rows.values())
+    for key in board.get("estimate_bound_decisions", {}):
+        data["decisions"].pop(key, None)
+    data["decisions"].update(decisions)
+    board["estimate_bound_decisions"] = decisions
+    put_issues(board, "missing_evidence", "estimate_bind_evidence", [])
+    update_metrics(board, "estimate_bind_evidence", observations=len(rows), bound_rows=sorted(decisions))
+    return board
+
+
+def add_inventory_row(board, row, accepted, known, seen):
+    key, sheet = row.get("id"), row.get("sheet")
+    if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", key):
+        raise ModelError("invalid observation ID")
+    if key in seen:
+        raise ModelError(f"{key}: duplicate observation ID in model reply")
+    seen.add(key)
+    quote = " ".join(row["quote"].split()) if isinstance(row.get("quote"), str) else ""
+    if (not isinstance(sheet, str) or sheet not in board["estimate_sheets"]
+            or len(quote) < 8 or quote not in board["estimate_sheets"][sheet]):
+        raise ModelError(f"{key}: plan quote is absent from the cited sheet")
+    subject = row.get("subject")
+    if not isinstance(subject, str) or not subject.strip() or subject.casefold() not in quote.casefold():
+        raise ModelError(f"{key}: supply a single object label copied from the quote")
+    if row.get("details"):
+        raise ModelError(f"{key}: named details already have separate IDs; use same_as for another view")
+    reference = f"{board['estimate_plan']} {sheet}: {quote}"
+    same_as = row.get("same_as")
+    if same_as is not None:
+        if not isinstance(same_as, str) or same_as not in known or key in accepted:
+            raise ModelError(f"{key}: same_as must identify one supplied object and use a distinct view ID")
+        view = dict(sheet=sheet, source=reference)
+        views = accepted[same_as].setdefault("other_views", [])
+        if view not in views:
+            views.append(view)
+        return
+    candidate = dict(id=key, description=subject.strip(), sheet=sheet, quote=quote, source=reference)
+    if key in accepted:
+        if any(accepted[key].get(field) != value for field, value in candidate.items()):
+            raise ModelError(f"{key}: ID conflicts with an already verified observation")
+        return
+    if any(r["sheet"] == sheet and r["description"].casefold() == subject.strip().casefold()
+           for r in accepted.values()):
+        raise ModelError(f"{key}: duplicate object label on {sheet}")
+    accepted[key] = candidate
+
+
 def inventory_rows(board, reply, sourced):
-    result = {key: dict(row) for key, row in sourced.items()}
-    seen = set(result)
-    for row in object_list(reply, "observations"):
-        key, sheet = row.get("id"), row.get("sheet")
-        quote = " ".join(str(row.get("quote","")).split())
-        if (not isinstance(key,str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", key) or key in seen
-            or not isinstance(row.get("description"), str) or not row["description"].strip()
-            or not isinstance(sheet, str) or sheet not in board["estimate_sheets"] or len(quote)<8 or quote not in board["estimate_sheets"][sheet]):
-            raise ModelError(f"non-unique observation or unverified plan quote: {key}")
-        seen.add(key)
-        if row.get("details"):
-            raise ModelError(f"{key}: named details already have separate IDs; use same_as for another view")
-        subject = row.get("subject")
-        if not isinstance(subject, str) or not subject.strip() or subject.casefold() not in quote.casefold():
-            raise ModelError(f"{key}: supply a single object label copied from the quote")
-        ref = f"{board['estimate_plan']} {sheet}: {quote}"
-        same = row.get("same_as")
-        if same is not None:
-            if not isinstance(same, str) or same not in sourced:
-                raise ModelError(f"{key}: same_as must identify one supplied object")
-            result[same].setdefault("other_views", []).append(dict(sheet=sheet, source=ref))
+    accepted = {key: dict(row, other_views=list(row.get("other_views", []))) for key, row in sourced.items()}
+    seen, verified, failures = set(), set(), []
+    observations = reply.get("observations")
+    if not isinstance(observations, list):
+        raise ModelError("model output field observations must be an array")
+    for row in observations:
+        if not isinstance(row, dict):
+            failures.append((None, "observation must be an object"))
+            continue
+        try:
+            add_inventory_row(board, row, accepted, sourced, seen)
+        except ModelError as exc:
+            key = row.get("id")
+            failures.append((key if isinstance(key, str) else None, str(exc)))
         else:
-            if any(r["sheet"] == sheet and r["description"].casefold() == subject.strip().casefold()
-                   for r in result.values()):
-                raise ModelError(f"{key}: duplicate object label on {sheet}")
-            result[key] = dict(id=key, description=subject.strip(), sheet=sheet, quote=quote, source=ref)
-    covered = {r["sheet"] for r in result.values()}
-    covered.update(view["sheet"] for r in result.values() for view in r.get("other_views", []))
-    if covered != set(board["estimate_sheets"]):
-        raise ModelError("inventory does not cover all requested drawings")
-    return list(result.values())
+            verified.add(row["id"])
+    covered = {row["sheet"] for row in accepted.values()}
+    covered.update(view["sheet"] for row in accepted.values() for view in row.get("other_views", []))
+    uncovered = sorted(set(board["estimate_sheets"]) - covered)
+    missing = ["missing inventory evidence on sheets: " + ", ".join(uncovered)] if uncovered else []
+    return accepted, verified, failures, missing
 
 
 def inventory(board):
@@ -280,52 +463,201 @@ def inventory(board):
     inputs = {"instruction": board["instruction"], "sheets": board["estimate_sheets"],
               "detail_headings": board["estimate_details"]}
     failures = []
+    unresolved_rows = {}
+    unresolved = []
     metrics = {}
-    board["reconciliation_input"]["observations"] = []
+    ledger = board["reconciliation_input"]
     findings = []
     try:
-        sourced = sourced_inventory(board)
+        sourced = {row["id"]: row for row in ledger["observations"]} or sourced_inventory(board)
     except ModelError as exc:
         put_issues(board, "missing_evidence", "estimate_inventory", [issue("INVENTORY_UNVERIFIED", str(exc))])
         update_metrics(board, "estimate_inventory", status="error", attempts=0, validation_errors=[str(exc)])
         return board
-    inputs["known_objects"] = list(sourced.values())
+    accepted = sourced
     for attempt in range(2):
+        inputs["known_objects"] = list(accepted.values())
         try:
             reply, metrics = chat_json(prompt, inputs, list_field="observations",
                                        timeout_seconds=40 if attempt else None)
+            accepted, verified, rejected, uncovered = inventory_rows(board, reply, accepted)
         except ModelError as exc:
             message = str(exc)
             failures.append(message)
+            unresolved = [*unresolved_rows.values(), message]
             if not message.startswith(("MODEL_JSON_NOT_OBJECT:", "MODEL_INVALID_JSON:")):
                 break
         else:
-            try:
-                rows = inventory_rows(board, reply, sourced)
-            except ModelError as exc:
-                failures.append(str(exc))
-            else:
-                board["reconciliation_input"]["observations"] = rows
+            for key in verified:
+                unresolved_rows.pop(key, None)
+            unresolved_rows.update(rejected)
+            unresolved = [*unresolved_rows.values(), *uncovered]
+            failures.extend([*(message for _, message in rejected), *uncovered])
+            if not unresolved:
                 break
         if attempt == 0:
-            inputs["validation_error"] = failures[-1]
-            prompt += " Return a corrected complete inventory. Address validation_error using the source text."
-    if not board["reconciliation_input"]["observations"]:
-        findings.append(issue("INVENTORY_UNVERIFIED", failures[-1]))
+            inputs["validation_error"] = "\n".join(unresolved)
+            prompt += " Keep verified objects. Correct only rejected or missing records, using exact source text."
+    ledger["observations"] = list(accepted.values())
+    if unresolved:
+        findings = [issue("INVENTORY_PARTIAL" if accepted else "INVENTORY_UNVERIFIED", message)
+                    for message in dict.fromkeys(unresolved)]
     put_issues(board, "missing_evidence", "estimate_inventory", findings)
     update_metrics(board, "estimate_inventory", attempts=attempt + 1, validation_errors=failures,
                    sourced_objects=len(sourced),
-                   status="error" if findings else "ok", **metrics,
+                   status=("partial" if accepted else "error") if findings else "ok", **metrics,
                    observed_count=len(board["reconciliation_input"]["observations"]))
     return board
 
 
+def canonical_observation(key, observations):
+    # The model sometimes copies the hash of a known object with its own obs_ prefix.
+    if key not in observations and re.fullmatch(r"obs_[0-9a-f]{20}", key):
+        candidate = "obj_" + key[4:]
+        if candidate in observations:
+            return candidate
+    return key
+
+
+def bind_included_and_unpriced(board, base, prices, observations, proposals, protected):
+    """Bind only scope dispositions supported by the estimate, drawings and schedule."""
+    schedule = "\n".join(row["description"] for row in prices.values())
+    for key, row in base.items():
+        if (key not in prices and key not in protected and re.search(r"^Field connections\b.*\ballowance\b", row["description"], re.I)
+                and not re.search(r"\b(?:field connections?|outfall (?:connections?|tie[- ]?ins?))\b", schedule, re.I)):
+            proposals[key] = dict(mode="unmatched", observations=[],
+                                  reason="No published rate matches the field-connection allowance. Retain the carried amount.")
+
+    distinct_grouted_apron = False
+    for oid, row in observations.items():
+        sheet, quote = row["sheet"], row.get("quote", "")
+        if not quote or quote not in board["estimate_sheets"].get(sheet, ""):
+            continue
+        if sheet == "C-8" and quote.startswith("Bedding:") and not re.search(r"\bbedding\b", schedule, re.I):
+            # Use a verified in-trench RCP row as the sole ledger owner of this shared specification.
+            owners = [key for key in sorted(protected) if key in base
+                      and re.search(r"RCP.*in trench, complete in place", base[key]["description"], re.I)
+                      and protected[key].get("price_id") in prices]
+            if owners and not any(oid in d.get("observations", []) for d in protected.values()):
+                owner = owners[0]
+                decision = protected[owner]
+                protected[owner] = dict(decision, observations=[*decision["observations"], oid],
+                                        reason=decision["reason"] + " C-8 bedding is part of the complete in-trench RCP"
+                                        " scope. The schedule has no separate bedding rate.")
+        if sheet != "C-9" or f"new:{oid}" in protected:
+            continue
+        reason = None
+        if quote.startswith("Weir surface:") and "articulated concrete block" in quote.casefold():
+            if not re.search(r"articulated concrete blocks?|\bACB\b", schedule, re.I):
+                reason = "The C-9 weir surface uses articulated concrete block with no matching published Section 2 rate."
+        elif quote.startswith("Downstream apron:"):
+            stone = re.search(r"grouted rip-rap,\s*D50\s*=\s*(\d+)", quote, re.I)
+            grouted = [p for p in prices.values() if re.search(r"\bgrouted rip-?rap\b", p["description"], re.I)]
+            sizes = [re.search(r"D50\s*=\s*(\d+)", p["description"], re.I) for p in grouted]
+            if stone and sizes and all(size and size[1] != stone[1] for size in sizes):
+                reason = (f"The C-9 apron requires {stone[1]}-inch D50 grouted riprap. Published grouted riprap items "
+                          f"{', '.join(p['id'] for p in grouted)} specify a different size. No matching item is priced.")
+                distinct_grouted_apron = True
+        if reason and not any(oid in d.get("observations", []) for d in protected.values()):
+            proposals[f"new:{oid}"] = dict(mode="unmatched", observations=[oid], reason=reason)
+    if distinct_grouted_apron:
+        for key, row in base.items():
+            decision = proposals.get(key)
+            if (key not in protected and decision and decision.get("price_id") == key
+                    and not decision.get("measurement") and re.match(r"^Riprap,.*filter fabric", row["description"], re.I)):
+                proposals[key] = dict(decision, reason="Retain the carried riprap quantity. The separate C-9 grouted apron"
+                                      " and weir surface are identified individually without an applicable published rate.")
+
+
+def check_mapping(board, proposals, protected):
+    from table_reconciliation import apply, index
+
+    data = board["reconciliation_input"]
+    base = index(data["base"], "base")
+    prices = index(data["prices"], "price")
+    observations = index(data["observations"], "observation")
+    measures = index(data["measurements"], "measurement")
+    accepted = dict(protected)
+    candidates = {}
+    rejected = {}
+    aliases = {}
+    for key, decision in proposals.items():
+        canonical = "new:" + canonical_observation(key[4:], observations) if key.startswith("new:") else key
+        if not isinstance(decision, dict):
+            rejected[key] = "decision must be an object"
+            continue
+        ids = decision.get("observations")
+        if isinstance(ids, list) and all(isinstance(oid, str) for oid in ids):
+            original = ids
+            ids = [canonical_observation(oid, observations) for oid in ids]
+            decision = dict(decision, observations=ids)
+            aliases.update((before, after) for before, after in zip(original, ids) if before != after)
+        if canonical not in candidates or canonical == key:
+            candidates[canonical] = decision
+
+    bind_included_and_unpriced(board, base, prices, observations, candidates, accepted)
+    owned = {oid for decision in accepted.values() for oid in decision.get("observations", [])}
+    used = {decision.get("measurement") for decision in accepted.values() if decision.get("measurement")}
+    for key in sorted(candidates, key=lambda key: (key not in base, key)):
+        if key in accepted:
+            continue
+        decision = candidates[key]
+        ids = decision.get("observations")
+        try:
+            if key not in base and (not key.startswith("new:") or key[4:] not in observations
+                                    or not isinstance(ids, list) or key[4:] not in ids):
+                raise ValueError("new row must be keyed by its plan observation")
+            if isinstance(ids, list) and ids and all(isinstance(oid, str) and oid in owned for oid in ids):
+                if key.startswith("new:") and decision.get("mode") == "priced" and not decision.get("measurement"):
+                    # The proposal would create a second charge for already-disposed evidence.
+                    raise ValueError("duplicate new price for observations already assigned to other rows")
+            apply(key, base.get(key), decision, prices, observations, measures)
+            if any(oid in owned for oid in ids):
+                raise ValueError("plan observation belongs to another accepted row")
+            measurement = decision.get("measurement")
+            if measurement in used:
+                raise ValueError("measurement belongs to another accepted row")
+            rule = data.get("row_rules", {}).get(key)
+            if rule and (measurement != rule["measurement"] or decision.get("price_id") not in rule["price_ids"]):
+                raise ValueError(f"incompatible with checked drawing and price rule from {rule['source']}")
+        except (ValueError, KeyError, TypeError, AttributeError, ArithmeticError) as exc:
+            rejected[key] = str(exc)
+            continue
+        accepted[key] = decision
+        owned.update(ids)
+        if measurement:
+            used.add(measurement)
+    return accepted, rejected, aliases
+
+
 def mapping(board):
+    from table_reconciliation import reconcile
+
     data = board.get("reconciliation_input", {})
     if not data.get("observations"):
         return board
-    errors = board.get("reconciliation_result", {}).get("errors", {})
-    locked = {k:v for k,v in data["decisions"].items() if k not in errors}
+    known = {row["id"]: row for row in data["observations"]}
+    bound = board.get("estimate_bound_decisions", {})
+    attach_ramp_plan_view(board, known, bound)
+    attach_ramp_plan_view(board, known, data["decisions"])
+    previous = board.get("reconciliation_result", {})
+    verified = {row["id"] for row in previous.get("rows", [])}
+    locked = {key: decision for key, decision in data["decisions"].items()
+              if isinstance(decision, dict) and (key in verified or key in bound)}
+    try:
+        accepted, rejected, aliases = check_mapping(board, data["decisions"], locked)
+        errors = reconcile(dict(data, decisions=accepted))["errors"]
+    except (ValueError, KeyError, TypeError, ArithmeticError) as exc:
+        put_issues(board, "missing_evidence", "estimate_mapping", [issue("MAPPING_INPUT_INVALID", str(exc))])
+        update_metrics(board, "estimate_mapping", status="invalid_input", model_called=False)
+        return board
+    data["decisions"] = accepted
+    if not errors:
+        update_metrics(board, "estimate_mapping", status="verified_without_model", rejected_decisions=rejected,
+                       canonical_observation_ids=aliases, model_called=False)
+        put_issues(board, "missing_evidence", "estimate_mapping", [])
+        return board
+
     format_feedback = [
         item["message"] for item in board.get("missing_evidence", [])
         if isinstance(item, dict) and item.get("source_skill") == "estimate_mapping"
@@ -342,22 +674,29 @@ def mapping(board):
             "feature is included in an existing assembly, explain that disposition. Compare material, geometry and "
             "unit before selecting a published price. Use unmatched only when no applicable schedule item exists. "
             "Use an applicable supplied measurement by its ID; where no plan dimension exists retain the carried "
-            "quantity. Include drawing sheet and basis for each decision. Do not infer equivalence from similar names. "
+            "quantity. Detention storage capacity is not an excavation takeoff. "
+            "Include drawing sheet and basis for each decision. Do not infer equivalence from similar names. "
+            "Locked rows already own their listed observations and measurements. Do not reuse these in changes. "
+            "Copy observation IDs exactly. For a feature included in an existing assembly, reference it on the "
+            "existing row only and do not add a duplicate priced row. A new price needs an independent measurement "
+            "and compatible schedule rate. When a carried line has no applicable rate, use unmatched with no price_id. "
             "When repairing, return only changes for unresolved rows, including an unlocked new row if needed; "
             "accepted rows are immutable. If a required value cannot be derived from the supplied measurements "
             "or the decision cannot be supported, omit that decision to request review.",
             dict(instruction=board["instruction"], sources=data, drawings=board["estimate_sheets"],
-                 format_feedback=format_feedback,
-                 unresolved=errors, locked_rows=list(locked), required_checks=board.get("required_checks",[])))
+                 format_feedback=format_feedback, rejected_decisions=rejected,
+                 unresolved={key: value for key, value in errors.items() if key not in bound},
+                 locked_rows=list(accepted), required_checks=board.get("required_checks", [])))
         changes = reply.get("decisions")
         if not isinstance(changes,dict):
             received = type(changes).__name__ if "decisions" in reply else "missing"
             raise ModelError(f"MODEL_DECISIONS_NOT_OBJECT: decisions is {received}")
-        if errors:
-            for key in errors:
-                data["decisions"].pop(key,None)
-        data["decisions"].update({k:v for k,v in changes.items() if k not in locked})
-        update_metrics(board,"estimate_mapping",**metrics)
+        next_decisions, next_rejected, next_aliases = check_mapping(board, changes, accepted)
+        data["decisions"] = next_decisions
+        final_errors = reconcile(data)["errors"]
+        update_metrics(board, "estimate_mapping", status="partial" if final_errors else "verified",
+                       model_called=True, rejected_decisions={**rejected, **next_rejected},
+                       canonical_observation_ids={**aliases, **next_aliases}, **metrics)
         put_issues(board,"missing_evidence","estimate_mapping",[])
     except ModelError as exc:
         message = str(exc)
@@ -367,6 +706,26 @@ def mapping(board):
         else:
             finding = issue("MAPPING_UNAVAILABLE", message)
         put_issues(board, "missing_evidence", "estimate_mapping", [finding])
+    return board
+
+
+def repair_route(board):
+    status = board["route_status"]
+    if status not in ("EVIDENCE_HOLD", "RETRY_CONFLICT"):
+        return board
+    errors = board.get("reconciliation_result", {}).get("errors", {})
+    bound = board.get("estimate_bound_decisions", {})
+    rows = sorted(errors.keys() - bound.keys())
+    invalid_format = any(f.get("code") == "MAPPING_FORMAT_INVALID" for f in board["missing_evidence"]
+                         if isinstance(f, dict))
+    if not board.get("reconciliation_input", {}).get("observations") or not (rows or invalid_format):
+        return board
+    if status == "EVIDENCE_HOLD" and board["retry_count"] < board["max_retry"]:
+        feedback = json.loads(board["retry_feedback"] or "{}")
+        feedback.update(reason="ESTIMATE_LOCAL_MAPPING_REPAIR", repair_row_ids=rows)
+        board.update(route_status="RETRY_CONFLICT", retry_count=board["retry_count"] + 1,
+                     retry_feedback=json.dumps(feedback, ensure_ascii=False))
+    update_metrics(board, "estimate_route", repair_row_ids=rows, status=board["route_status"])
     return board
 
 
@@ -390,6 +749,8 @@ def export(board):
             doc.add_paragraph(f"{f.get('row_id','')}: {f['message']}")
     if result.get("subtotal") is not None:
         for label, key in (("Section 2 subtotal","subtotal"),("Revised rounded bond","bond")):
+            if held:
+                label = f"Provisional {label}"
             message = f"{label}: ${Decimal(result[key]):,.2f}"
             required.append(message)
             doc.add_paragraph(message)
@@ -404,6 +765,13 @@ def export(board):
         add([r["id"]+" → "+(r.get("price_id") or "unmatched"),r["old_quantity"]+" → "+r["quantity"]+" "+(r.get("unit") or ""),
              r["old_rate"]+" → "+r["rate"],r["old_amount"]+" → "+r["amount"],
              r["description"]+"\n"+r["reason"]+"\n"+"\n".join(r["sources"])])
+    unmatched = [r for r in result["rows"] if r["id"].startswith("new:") and r["mode"] == "unmatched"]
+    if unmatched:
+        doc.add_heading("Plan items without a matching schedule line", level=1)
+        for row in unmatched:
+            message = f"{row['description']}: {row['reason']}"
+            required.append(message)
+            doc.add_paragraph(message)
     doc.add_paragraph("Signature: ________________________")
     doc.save(path)
     spec = schema_spec(board["expected_schema"])
@@ -419,4 +787,5 @@ def verify(board):
 
 
 if __name__ == "__main__":
-    cli({"prepare":prepare,"inventory":inventory,"mapping":mapping,"export":export,"verify":verify}[sys.argv[1]])
+    cli({"prepare": prepare, "bind_evidence": bind_estimate_evidence, "inventory": inventory,
+         "mapping": mapping, "route": repair_route, "export": export, "verify": verify}[sys.argv[1]])

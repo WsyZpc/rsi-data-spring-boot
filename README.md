@@ -32,8 +32,42 @@ $board | Format-List route_status, retry_count, schema_ok, artifact_path, trace_
 
 前端也可发起同一流程。Word 回读通过表示产物可以读取，工程验收状态看 `route_status`。通信暂停时，可用 `scripts/replay_review.py` 读取该次 `final.json` 并传入 `resume`。
 
+## 对本次交付物评分
+
+六题共用 [PLE 评分工具](https://github.com/google-research/ple/tree/8320f0402fdca9f42476607f72bcfd5271cd50c9)。每道题保留自己的 `task.toml`、验证器 `tests/` 和交付路径。评分脚本校验评测入口、开发集索引与锁文件版本，再把本次的交付物装入评分包。原题数据按课程渠道取得。评分使用的 `tests/` 由评测工具读取。
+
+在 Ubuntu 或 WSL 准备 Docker、uv 和固定版本的评分工具。
+
+```bash
+git clone https://github.com/google-research/ple.git ~/ple-eval-kit
+cd ~/ple-eval-kit
+git checkout 8320f0402fdca9f42476607f72bcfd5271cd50c9
+uv sync --frozen
+uv tool install 'harbor==0.20.0' --with websockets
+docker info
+```
+
+设置本机的 `JUDGE_BASE_URL`、`JUDGE_MODEL`、`JUDGE_API_KEY`。使用评分工具的 Python 环境执行后端仓的脚本。下面以景观题为例，路径换成当前机器的实际路径。
+
+```bash
+~/ple-eval-kit/.venv/bin/python scripts/score_ple_artifact.py \
+  --kit "$HOME/ple-eval-kit" --tasks-dir "$PLE_TASKS_ROOT" \
+  --task landscape-sheet-revision --artifact "$ARTIFACT_PATH" \
+  --artifact-root "$PLE_SCORE_ARTIFACT_ROOT" --runs-dir "$HOME/ple-score-runs"
+```
+
+`ARTIFACT_PATH` 取自本轮后端返回的 `artifact_path`。评分脚本要求该文件在 `PLE_SCORE_ARTIFACT_ROOT/<任务 ID>/` 下。Windows 后端和 WSL 评分器配合时，支持把后端返回的 Windows 盘符路径映射到 WSL 挂载盘。比如后端默认交付父目录对应 `/mnt/c/Users/你的用户名/ple-submissions`。如后端设置了 `PLE_ARTIFACT_ROOT`，使用它在 WSL 中的对应路径。
+
+输出为一行 JSON，`state=measured` 时返回实测分数。完整 `results.json` 和 `evaluator.log` 保存在输出目录。附加 `--prepare-only` 可只核验评分包及交付物哈希。
+
 ## 代码入口
 
 - [编排定义](core-flow/src/main/resources/flow/Orchestration/)保存在后端项目。
 - [原子能力注册](core-flow/src/main/resources/flow/Skills/)对接 Spring Flow 节点。
 - [Python 能力实现](core-flow/src/main/resources/skills/)负责证据读取、复算、审查和导出。
+
+## 其他仓库
+
+- [前端应用](https://github.com/WsyZpc/rsi-data-platform)
+- [后端应用](https://github.com/WsyZpc/rsi-data-spring-boot)
+- [研究说明、案例 CSV 和复跑证据](https://github.com/WsyZpc/ple-research)

@@ -19,6 +19,11 @@ public class FlowCodeRoundTripSchemaGuardSkill {
         runScript("roundtrip_schema_guard.py", blackboard, "result");
     }
 
+    @Flow("FLOW_CODE_PLE_LES_SOURCE_REVIEW")
+    public void reviewLesSources(String blackboard) throws IOException, InterruptedException {
+        runScript("les_resolution_evidence.py", blackboard, "blackboard");
+    }
+
     @Flow("FLOW_CODE_PLE_EXPORT_LES_DOCX")
     public void exportLesDocx(String blackboard) throws IOException, InterruptedException {
         runScript("export_les_docx.py", blackboard, "blackboard");

@@ -4,11 +4,13 @@ import math
 import re
 
 from skill_common import (
-    ModelError, chat_json, cli, collect_evidence, evaluate_expression, issue,
-    object_list, put_issues, source_available, update_metrics,
+    ANCHOR, ModelError, add_required_lines, chat_json, cli, collect_evidence, evaluate_expression, issue,
+    object_list, put_issues, requirement_documents, source_available, task_workspace, update_metrics,
 )
 
 SKILL = "entity_provenance_audit"
+FIRE_TASK = "fire-test-validation-memo"
+FIRE_EVIDENCE_CHARS = 16000
 VISIBLE = ("claim_id", "param", "value", "unit", "target_entity", "source_entity",
            "provenance", "regime_or_version", "calculation")
 DEFINITION = re.compile(
@@ -56,7 +58,109 @@ def definition_excerpts(documents):
     return selected
 
 
-def deterministic_findings(claims, docs):
+def fire_citations(reference):
+    """Expand successive line ranges that belong to a single cited file."""
+    if not isinstance(reference, str) or not reference.strip():
+        return []
+    parts = reference.replace("\\", "/").split(";")
+    output = []
+    path = None
+    for part in parts:
+        name, sep, anchor = part.strip().rpartition(":")
+        anchor = anchor.strip()
+        if sep and name and anchor and (len(parts) == 1 or ANCHOR.fullmatch(anchor)):
+            path = name.strip()
+        elif not (not sep and path and ANCHOR.fullmatch(anchor)):
+            return []
+        output.append(f"{path}:{anchor}")
+    return output
+
+
+def fire_source_available(reference, docs):
+    citations = fire_citations(reference)
+    return bool(citations) and all(source_available(citation, docs) for citation in citations)
+
+
+def fire_audit_sources(board, claims):
+    sources = [*claims, *board.get("fire_source_anchors", []), *board.get("fire_repair_anchors", [])]
+    primary = list(dict.fromkeys(citation for item in sources if isinstance(item, dict)
+                                 for citation in fire_citations(item.get("provenance"))))
+    paths = {citation.rpartition(":")[0] for citation in primary}
+    # Retain relevant criteria and certification limits from the same cited records.
+    context = list(dict.fromkeys(citation for check in board.get("required_checks", []) if isinstance(check, dict)
+                                for citation in fire_citations(check.get("provenance"))
+                                if citation.rpartition(":")[0] in paths))
+    return primary, context
+
+
+def complete_fire_sources(board, docs, scope, primary):
+    # The shared extractor can have overlapping checklist anchors. Recover
+    # missing individual claim lines without changing that extractor's rules.
+    missing_lines = set()
+    for reference in primary:
+        path, _, anchor = reference.rpartition(":")
+        match = ANCHOR.fullmatch(anchor)
+        if match and path != "@instruction" and not source_available(reference, docs):
+            first, last = int(match[1]), int(match[2] or match[1])
+            if 1 <= first <= last <= 6000 and last - first < 12:
+                missing_lines.update(f"{path}:L{i}" for i in range(first, last + 1)
+                                     if not source_available(f"{path}:L{i}", docs))
+    if missing_lines:
+        active = {entry.get("path") if isinstance(entry, dict) else entry for entry in board["file_index"]
+                  if not isinstance(entry, dict) or entry.get("status") not in {"archived", "superseded"}}
+        added, errors = add_required_lines(docs, task_workspace(board),
+                                           [{"provenance": cite} for cite in sorted(missing_lines)], active)
+        for path, labels in added.items():
+            original = scope["targeted_lines"].get(path, [])
+            scope["targeted_lines"][path] = list(dict.fromkeys([*original, *labels]))
+        scope["read_errors"].extend(errors)
+    if any(cite.startswith("@instruction:") for cite in primary):
+        docs = requirement_documents(board, docs)
+    return docs
+
+
+def fire_excerpts(docs, primary, context):
+    lines = {path: text.splitlines() for path, text in docs.items()}
+    selected = {}
+
+    def positions(reference):
+        path, _, anchor = reference.rpartition(":")
+        match = ANCHOR.fullmatch(anchor)
+        if not match:
+            return path, [i for i, line in enumerate(lines.get(path, [])) if anchor.casefold() in line.casefold()]
+        first, last = int(match[1]), int(match[2] or match[1])
+        return path, [i for i, line in enumerate(lines.get(path, []))
+                      if (line_num := re.match(r"^L(\d+):", line)) and first <= int(line_num[1]) <= last]
+
+    for reference in primary:
+        path, hits = positions(reference)
+        if hits:
+            selected.setdefault(path, set()).update(hits)
+    for path, indexes in selected.items():
+        if path.casefold().endswith((".csv", ".tsv")):
+            # Column labels and units are part of the primary evidence.
+            indexes.update(range(min(8, len(lines[path]))))
+
+    primary_chars = sum(len(lines[path][i]) + 1 for path, indexes in selected.items() for i in indexes)
+    remaining = FIRE_EVIDENCE_CHARS - primary_chars
+    # Cited lines stay pinned even if they exceed the context budget.
+    candidates = [(path, neighbour) for path, indexes in selected.items() for i in sorted(indexes)
+                  for neighbour in range(max(0, i - 2), min(len(lines[path]), i + 3))]
+    for reference in context:
+        path, hits = positions(reference)
+        candidates.extend((path, i) for i in hits)
+    for path, i in candidates:
+        indexes = selected.setdefault(path, set())
+        size = len(lines[path][i]) + 1
+        if i not in indexes and size <= remaining:
+            indexes.add(i)
+            remaining -= size
+    excerpts = {path: "\n".join(lines[path][i] for i in sorted(indexes))
+                for path, indexes in selected.items() if indexes}
+    return excerpts, primary_chars
+
+
+def deterministic_findings(claims, docs, *, reference_available=source_available):
     conflicts, missing = [], []
     for claim in claims:
         claim_id = claim.get("claim_id", "?")
@@ -68,7 +172,7 @@ def deterministic_findings(claims, docs):
         elif target != source and not calculation:
             conflicts.append(issue("ENTITY_MISMATCH", f"{claim_id} 的来源实体与目标实体不同",
                                    retryable=True, claim_id=claim_id))
-        if not source_available(claim.get("provenance"), docs):
+        if not reference_available(claim.get("provenance"), docs):
             missing.append(issue("AUTHORITY_REFERENCE_UNVERIFIED",
                                  f"{claim_id} 的出处在本轮权威证据中无法核验",
                                  retryable=True, claim_id=claim_id))
@@ -87,7 +191,7 @@ def deterministic_findings(claims, docs):
     return conflicts, missing
 
 
-def model_findings(claims, docs, complete_scope):
+def model_findings(claims, docs, complete_scope, *, reference_available=source_available):
     result, metrics = chat_json(PROMPT, {"claims": claims, "authority_documents": docs},
                                 model_env="PLE_AUDIT_MODEL")
     known = {claim["claim_id"]: claim for claim in claims}
@@ -97,7 +201,7 @@ def model_findings(claims, docs, complete_scope):
         message = entry.get("message")
         if not isinstance(claim_id, str) or claim_id not in known or not isinstance(message, str) or not message.strip():
             raise ModelError("audit conflict must reference a known claim and explain the issue")
-        if not source_available(source, docs):
+        if not reference_available(source, docs):
             missing.append(issue("AUDIT_CONFLICT_SOURCE_UNVERIFIED", f"{claim_id} 的冲突缺少可定位证据",
                                  claim_id=claim_id))
             continue
@@ -128,15 +232,29 @@ def model_findings(claims, docs, complete_scope):
 
 
 def run(board):
-    docs, scope = collect_evidence(board, authority_only=True)
-    # The fire calculation already selected the relevant original rows. Keep
-    # those bounded excerpts, including numeric rows without prose keywords.
-    excerpts = docs if board.get("fire_validation_review") else definition_excerpts(docs)
-    metrics = {"evidence": scope, "definition_document_count": len(excerpts)}
     claims = [{key: item[key] for key in VISIBLE if key in item}
               for item in board["claims"] if isinstance(item, dict)]
+    fire = board.get("fire_validation_review") and board["task_dir"].replace("\\", "/").split("/", 1)[0] == FIRE_TASK
+    metrics = {}
+    if fire:
+        primary, context = fire_audit_sources(board, claims)
+        citations = [{"provenance": cite} for cite in dict.fromkeys([*primary, *context])]
+        docs, scope = collect_evidence(board, authority_only=True, required_checks=citations)
+        docs = complete_fire_sources(board, docs, scope, primary)
+        excerpts, primary_chars = fire_excerpts(docs, primary, context)
+        metrics.update(evidence_chars_before=sum(len(doc) for doc in docs.values()),
+                       evidence_chars_sent=sum(len(doc) for doc in excerpts.values()),
+                       pinned_evidence_chars=primary_chars, evidence_document_count=len(excerpts),
+                       omitted_citations=[cite for cite in primary if not source_available(cite, excerpts)])
+    else:
+        docs, scope = collect_evidence(board, authority_only=True)
+        excerpts = definition_excerpts(docs)
+    metrics.update(evidence=scope, definition_document_count=len(excerpts))
     ids = [claim.get("claim_id") for claim in claims]
-    conflicts, missing = deterministic_findings(claims, docs)
+    if fire:
+        conflicts, missing = deterministic_findings(claims, excerpts, reference_available=fire_source_available)
+    else:
+        conflicts, missing = deterministic_findings(claims, docs)
 
     try:
         if (not claims or len(claims) != len(board["claims"])
@@ -152,10 +270,13 @@ def run(board):
                     and item.get("status") not in {"archived", "superseded"})
             )
         }
-        complete_scope = bool(active) and not scope["scope_limited"] and all(
+        complete_scope = not fire and bool(active) and not scope["scope_limited"] and all(
             path in excerpts and excerpts[path] == docs[path] for path in active
         )
-        found, gaps, usage = model_findings(claims, excerpts, complete_scope)
+        if fire:
+            found, gaps, usage = model_findings(claims, excerpts, complete_scope, reference_available=fire_source_available)
+        else:
+            found, gaps, usage = model_findings(claims, excerpts, complete_scope)
         conflicts.extend(found)
         missing.extend(gaps)
         metrics.update(status="ok", **usage)
