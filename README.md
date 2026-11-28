@@ -16,7 +16,7 @@
 
 PLE 的原始题库通过官方授权取得。以下以本地的 `data.zip` 为例，假设压缩包内是 `data/tasks/<任务 ID>/` 的结构。请在 WSL 内解压到 Linux 主目录 `~/ple-week02`。这样可以保留原目录和 Windows 文件系统不支持的文件名。 [PLE 数据集访问条款](https://huggingface.co/datasets/google/physical-engineerings-last-exam/blob/main/README.md?code=true)
 
-#附件里面有data数据集
+# 附件里面有data数据集
 
 打开 Ubuntu（WSL）终端，运行下面的命令。把 `你的Windows用户名` 和 `data.zip` 换成自己的用户名及文件名。如果文件在桌面，把 `Downloads` 改为 `Desktop`。
 
