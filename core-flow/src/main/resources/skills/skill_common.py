@@ -151,7 +151,7 @@ def artifact_location(board, value, *, must_exist):
     if not configured and Path(value).is_absolute():
         exported = Path(value).resolve(strict=must_exist)
         task = Path(board["task_dir"].replace("\\", "/")).parts
-        if (task and (task[0] == "les-mesh-resolution" or board.get("checklist_review"))
+        if (task and (task[0] == "les-mesh-resolution" or board.get("checklist_review") or board.get("generated_artifact"))
                 and task[0] not in {".", "..", "/"}
                 and exported.is_relative_to(submission_root() / task[0])):
             return exported

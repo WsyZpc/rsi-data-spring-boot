@@ -132,6 +132,15 @@ def read_score(task, output):
             value = grade.get(key)
             if type(value) in (float, int) and math.isfinite(value):
                 detail[key] = value
+    metrics_path = trial / "verifier/metrics.json"
+    if task == "data-center-site-model" and trial.is_relative_to(output.resolve()) and metrics_path.is_file():
+        metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
+        constraints = metrics.get("report", {}).get("layers", {}).get("3_constraints", {})
+        satisfied, total = constraints.get("satisfied"), constraints.get("total")
+        if type(satisfied) is int and type(total) is int and 0 <= satisfied <= total and total > 0:
+            detail["constraints"] = {"satisfied": satisfied, "total": total}
+        if metrics.get("verdict") in ("FEASIBLE", "INFEASIBLE"):
+            detail["verdict"] = metrics["verdict"]
     return {"state": "measured", "score": score, **detail}
 
 

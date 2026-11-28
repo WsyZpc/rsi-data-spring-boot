@@ -34,6 +34,11 @@ public class FlowCodeRoundTripSchemaGuardSkill {
         runScript("export_review_docx.py", blackboard, "blackboard");
     }
 
+    @Flow("FLOW_CODE_PLE_BUILD_SITE_IFC")
+    public void buildSiteIfc(String blackboard) throws IOException, InterruptedException {
+        runScript("build_site_ifc.py", blackboard, "blackboard");
+    }
+
     static void runScript(String scriptName, String blackboard, String outputKey) throws IOException, InterruptedException {
         String name = scriptName.substring(0, scriptName.length() - 3);
         String result = PleSkillTrace.run(name, blackboard, input -> execute(scriptName, input));

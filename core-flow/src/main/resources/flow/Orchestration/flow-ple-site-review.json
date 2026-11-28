@@ -1,0 +1,73 @@
+{
+  "id": "@com.horsecoder.common.whuTalent.flowTesting.core/FLOW_PLE_SITE_REVIEW",
+  "name": "FLOW_PLE_SITE_REVIEW",
+  "type": "flow",
+  "title": "场地 IFC 生成和验证",
+  "params": [
+    { "title": "task_dir", "name": "task_dir", "type": "String", "notnull": true },
+    { "title": "instruction", "name": "instruction", "type": "String", "notnull": true },
+    { "title": "expected_schema", "name": "expected_schema", "type": "String", "notnull": true }
+  ],
+  "results": [
+    { "title": "result", "name": "result", "type": "String", "notnull": true }
+  ],
+  "nodes": [
+    {
+      "id": "INIT",
+      "type": "event",
+      "title": "读取任务配置",
+      "reference": "FLOW_CODE_PLE_START_ENTITY_REVIEW",
+      "params": [
+        { "title": "task_dir", "name": "task_dir", "type": "String", "notnull": true },
+        { "title": "instruction", "name": "instruction", "type": "String", "notnull": true },
+        { "title": "expected_schema", "name": "expected_schema", "type": "String", "notnull": true }
+      ],
+      "results": [
+        { "title": "blackboard", "name": "blackboard", "type": "String", "notnull": true }
+      ]
+    },
+    {
+      "id": "BUILD_IFC",
+      "type": "event",
+      "title": "读取原始模板并生成 IFC",
+      "reference": "FLOW_CODE_PLE_BUILD_SITE_IFC",
+      "params": [
+        { "title": "blackboard", "name": "blackboard", "type": "String", "notnull": true }
+      ],
+      "results": [
+        { "title": "blackboard", "name": "blackboard", "type": "String", "notnull": true }
+      ]
+    },
+    {
+      "id": "REVIEW",
+      "type": "flow",
+      "title": "IFC 回读并判定门禁",
+      "reference": "@com.horsecoder.common.whuTalent.flowTesting.core/FLOW_PLE_ARTIFACT_REVIEW",
+      "params": [
+        { "title": "blackboard", "name": "blackboard", "type": "String", "notnull": true }
+      ],
+      "results": [
+        { "title": "result", "name": "result", "type": "String", "notnull": true }
+      ]
+    },
+    {
+      "id": "FINISH",
+      "type": "event",
+      "title": "保存最终运行结果",
+      "reference": "FLOW_CODE_PLE_FINISH_TRACE",
+      "params": [
+        { "title": "result", "name": "result", "type": "String", "notnull": true }
+      ],
+      "results": [
+        { "title": "result", "name": "result", "type": "String", "notnull": true }
+      ]
+    }
+  ],
+  "routes": [
+    { "source": "start", "target": "INIT", "condition": "true" },
+    { "source": "INIT", "target": "BUILD_IFC", "condition": "true" },
+    { "source": "BUILD_IFC", "target": "REVIEW", "condition": "true" },
+    { "source": "REVIEW", "target": "FINISH", "condition": "true" },
+    { "source": "FINISH", "target": "end", "condition": "true" }
+  ]
+}

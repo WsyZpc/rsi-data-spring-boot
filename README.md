@@ -52,7 +52,7 @@ cd rsi-data-spring-boot
 ### 安装依赖
 
 1. 在 IDEA 中打开仓库根目录的 `pom.xml`，将项目 SDK 和 Maven 导入使用的 JDK 都设为 **Java 8**，然后重新加载 Maven 项目。若课程依赖解析失败，先检查课程 Maven 配置是否生效。
-2. 建议用 Python 3.11。下例新建独立环境，也可使用现有 Conda 环境。`python.exe` 必须和下面 IDEA 的 VM options 指定的是同一个解释器。下例包含回读 IFC 需要的库。
+2. 建议用 Python 3.11。下例新建独立环境，也可使用现有 Conda 环境。`python.exe` 必须和下面 IDEA 的 VM options 指定的是同一个解释器。下例包含第六题生成和回读 IFC 所需的库。
 
 ```powershell
 py -3.11 -m venv "$env:USERPROFILE\rsi-review-venv"
@@ -97,6 +97,8 @@ $python = "$env:USERPROFILE\rsi-review-venv\Scripts\python.exe"
 ### 跑一题验证交付
 
 按[前端启动指南](https://github.com/WsyZpc/rsi-data-platform/blob/main/README.md#首次运行)启动页面后，先用「LES 网格分辨率」联调。使用本仓库默认配置时，后端按题库原始证据生成 Word，适合在还未配置模型 Key 和 Docker 时验证链路。点击「运行」后，查看回读状态、交付物路径和追踪编号。
+
+第六题可从前端选择「数据中心 IFC」后点击「运行」。后端用 `FLOW_PLE_SITE_REVIEW` 从原始模板和人工布置生成新 `model.ifc`，再做回读与门禁判定。工程约束和可行性由可选的原评分器评估。
 
 也可以从后端仓库根目录直接用 PowerShell 跑默认的 LES 流程。将示例路径替换成自己的题库路径。
 
