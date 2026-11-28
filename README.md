@@ -12,6 +12,32 @@
 
 [逐条验收与评分证据](https://github.com/WsyZpc/ple-research/blob/main/results/evidence/week02/README.md)
 
+## 六题题库与本地 data.zip
+
+PLE 的原始题库通过官方授权取得。已有本地 `data.zip` 时，压缩包内含六个 `data/tasks/<任务 ID>/` 目录。每题包括 `instruction.md`、`task.toml`、`environment/` 和 `tests/`。部分文件名含 Windows 文件系统不支持的字符，请在 WSL 中解压到 Linux 目录。 [PLE 数据集访问条款](https://huggingface.co/datasets/google/physical-engineerings-last-exam/blob/main/README.md?code=true)
+
+例如，桌面上的 `data.zip` 可在 WSL 中这样解压。把路径里的用户名替换成实际的 Windows 用户名。
+
+```bash
+archive='/mnt/c/Users/你的Windows用户名/Desktop/data.zip'
+python3 -m zipfile -e "$archive" "$HOME/ple-week02"
+test -f "$HOME/ple-week02/data/tasks/les-mesh-resolution/task.toml"
+```
+
+Windows IDEA 的 `PLE_TASK_ROOT` 填解压后包含六个任务子目录的 `tasks` 层。在默认 Ubuntu 发行版中，路径形如：
+
+```text
+\\wsl.localhost\Ubuntu\home\你的WSL用户名\ple-week02\data\tasks
+```
+
+前端和评分器在 WSL 运行时，可在各自的启动终端设置这个变量。
+
+```bash
+export PLE_TASKS_ROOT="$HOME/ple-week02/data/tasks"
+```
+
+组员也可用各自获批的 Hugging Face 账号，在研究仓执行六题下载脚本。使用本 README 下方安装的评分工具时，将 `PLE_KIT` 指向 `~/ple-eval-kit`。脚本默认将题库放在 `~/ple_harness/data/tasks`。 [官方题库下载与复跑步骤](https://github.com/WsyZpc/ple-research/blob/main/experiments/rsi/REPRODUCE.md)
+
 ## 环境和启动
 
 1. 在 IDEA 中以 Maven 项目打开 `pom.xml`，使用 Java 8。课程依赖从课程 Maven 仓库解析，按课程说明配置 Maven 的仓库访问。
@@ -36,7 +62,7 @@
 启动后打开 [本机 API 文档](http://127.0.0.1:18080/v2/api-docs) 确认服务响应。从项目根目录执行下面的命令可单跑 LES，实际题库由课程渠道提供。
 
 ```powershell
-$board = & '.\scripts\run_les_review.ps1' -TaskId 'les-mesh-resolution' -TaskRoot 'C:\path\to\data\tasks'
+$board = & '.\scripts\run_les_review.ps1' -TaskId 'les-mesh-resolution' -TaskRoot '\\wsl.localhost\Ubuntu\home\你的WSL用户名\ple-week02\data\tasks'
 $board | Format-List route_status, retry_count, schema_ok, artifact_path, trace_id
 ```
 
@@ -44,7 +70,7 @@ $board | Format-List route_status, retry_count, schema_ok, artifact_path, trace_
 
 ## 对本次交付物评分
 
-六题共用 [PLE 评分工具](https://github.com/google-research/ple/tree/8320f0402fdca9f42476607f72bcfd5271cd50c9)。每道题保留自己的 `task.toml`、验证器 `tests/` 和交付路径。评分脚本校验评测入口、开发集索引与锁文件版本，再把本次的交付物装入评分包。原题数据按课程渠道取得。评分使用的 `tests/` 由评测工具读取。
+六题共用 [PLE 评分工具](https://github.com/google-research/ple/tree/8320f0402fdca9f42476607f72bcfd5271cd50c9)。每道题保留自己的 `task.toml`、验证器 `tests/` 和交付路径。评分脚本校验评测入口、开发集索引与锁文件版本，再把本次的交付物装入评分包。原题数据按上文的题库步骤准备。评分使用的 `tests/` 由评测工具读取。
 
 在 Ubuntu 或 WSL 准备 Docker、uv 和固定版本的评分工具。
 
@@ -57,7 +83,7 @@ uv tool install 'harbor==0.20.0' --with websockets
 docker info
 ```
 
-设置本机的 `JUDGE_BASE_URL`、`JUDGE_MODEL`、`JUDGE_API_KEY`。使用评分工具的 Python 环境执行后端仓的脚本。下面以景观题为例，路径换成当前机器的实际路径。
+设置本机的 `JUDGE_BASE_URL`、`JUDGE_MODEL`、`JUDGE_API_KEY`。回到后端仓根目录，使用评分工具的 Python 环境执行脚本。下面以景观题为例，路径换成当前机器的实际路径。
 
 ```bash
 ~/ple-eval-kit/.venv/bin/python scripts/score_ple_artifact.py \
