@@ -15,7 +15,9 @@
 ## 六题题库与本地 data.zip
 
 PLE 的原始题库通过官方授权取得。已有本地 `data.zip` 时，压缩包内含六个 `data/tasks/<任务 ID>/` 目录。每题包括 `instruction.md`、`task.toml`、`environment/` 和 `tests/`。部分文件名含 Windows 文件系统不支持的字符，请在 WSL 中解压到 Linux 目录。 [PLE 数据集访问条款](https://huggingface.co/datasets/google/physical-engineerings-last-exam/blob/main/README.md?code=true)
-附件里面有data的zip
+
+#附件里面有data的zip
+
 例如，桌面上的 `data.zip` 可在 WSL 中这样解压。把路径里的用户名替换成实际的 Windows 用户名。
 
 ```bash
